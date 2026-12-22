@@ -60,7 +60,7 @@ VQL does four jobs; find examples by job:
 **U10　Only stocks whose monthly revenue growth correlates highly with my three seed stocks**
 
 ```json
-{"formulas": ["RET(60, close)"], "universe": "CORR_SEED({\"2330\", \"2454\", \"3711\"}, 1260, 126, 21, 1, 0, RWIN_PCT(12, revenue_m)) > 0.5"}
+{"formulas": ["RET(60, close)"], "universe": "CORR_SEED({\"2330\", \"2454\", \"3711\"}, 1260, 126, 21, RWIN_PCT(12, revenue_m)) > 0.5"}
 ```
 
 **U11　Only stocks whose largest drop over the past year is under 40%**
@@ -96,7 +96,7 @@ VQL does four jobs; find examples by job:
 **U19　Only stocks within 20 trading days after monthly revenue hits a one-year high**
 
 ```json
-{"formulas": ["RET(60, close)"], "universe": "SINCE(EV_CHANGE(revenue_m) && revenue_m >= ROLL_MAX(250, revenue_m)) <= 20"}
+{"formulas": ["RET(60, close)"], "universe": "SINCE(EV_CHANGE(revenue_m) && revenue_m >= RWIN_MAX(12, revenue_m)) <= 20"}
 ```
 
 **U20　Only stocks priced (as quoted that day) between 50 and 300**
@@ -115,6 +115,36 @@ VQL does four jobs; find examples by job:
 
 ```json
 {"formulas": ["RET(60, close)"], "universe": "raw.close > VWAP(20)"}
+```
+
+**U23　5-day average rising, volume above 1,000 lots, gross margin up two quarters in a row, P/E below 20 (each condition named)**
+
+```json
+{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "liquid": "volume / 1000 > $vol_lots", "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))", "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"}, "universe": "$ma_up && $liquid && $gm_up && $pe_ok"}
+```
+
+**U24　Pick a stock when at least three of these four hold: 5-day average rising, above the 60-day average, volume above 1,000 lots, P/E below 20**
+
+```json
+{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "above_ma60": "close > ROLL_MEAN(60, close)", "liquid": "volume / 1000 > $vol_lots", "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"}, "universe": "($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) + ($pe_ok ? 1 : 0) >= 3"}
+```
+
+**U51　Only on the day the close's z-score just breaks above 1.5 standard deviations**
+
+```json
+{"formulas": ["RET(60, close)"], "universe": "CROSS_UP(SIG_Z(20, 1.5, close), 0)"}
+```
+
+**U52　Only within 5 days of the close getting above its 20-day average**
+
+```json
+{"formulas": ["RET(60, close)"], "universe": "SIG_WITHIN(5, SIG_START(close - ROLL_MEAN(20, close))) > 0"}
+```
+
+**U53　Only after 3 closes in a row above the 20-day average**
+
+```json
+{"formulas": ["RET(60, close)"], "universe": "SIG_HOLD(3, close > ROLL_MEAN(20, close), close < ROLL_MEAN(20, close)) > 0"}
 ```
 
 ## Ranking
@@ -146,7 +176,7 @@ VQL does four jobs; find examples by job:
 **R05　Since monthly revenue last hit a 12-month high, the pullback from the highest price to today; smaller pullback ranks higher**
 
 ```json
-{"formulas": ["RATIO(close, SCANMAX(EV_CHANGE(revenue_m) && revenue_m >= ROLL_MAX(250, revenue_m), close))"]}
+{"formulas": ["RATIO(close, SCANMAX(EV_CHANGE(revenue_m) && revenue_m >= RWIN_MAX(12, revenue_m), close))"]}
 ```
 
 **R06　20-day return minus the industry's average return (stock vs its group)**
@@ -176,7 +206,7 @@ VQL does four jobs; find examples by job:
 **R10　In reporting months (Mar, May, Aug, Nov) rank by earnings growth, otherwise by 60-day momentum**
 
 ```json
-{"formulas": ["MONTH() in {3, 5, 8, 11} ? CS_PCT(FN_EGROW(252, eps)) : CS_PCT(RET(60, close))"]}
+{"formulas": ["MONTH() in {3, 5, 8, 11} ? CS_PCT(RWIN_PCT(4, eps)) : CS_PCT(RET(60, close))"]}
 ```
 
 **R11　Short-term reversal in the first 5 trading days of each month, 20-day momentum otherwise**
@@ -194,7 +224,7 @@ VQL does four jobs; find examples by job:
 **R13　Gross margin up three quarters in a row, ranked by the latest quarter's rise**
 
 ```json
-{"formulas": ["MASK(RATIO(fund.gross, revenue) > RWIN(1, 0, RATIO(fund.gross, revenue)) && RWIN(1, 0, RATIO(fund.gross, revenue)) > RWIN(2, 0, RATIO(fund.gross, revenue)) && RWIN(2, 0, RATIO(fund.gross, revenue)) > RWIN(3, 0, RATIO(fund.gross, revenue)), RWIN(1, 7, RATIO(fund.gross, revenue)))"]}
+{"formulas": ["MASK(RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue)) && RWIN_LAG(2, RATIO(fund.gross, revenue)) > RWIN_LAG(3, RATIO(fund.gross, revenue)), RWIN_DIFF(1, RATIO(fund.gross, revenue)))"]}
 ```
 
 **R14　Industry percentile of revenue growth minus industry percentile of the one-year price return (fundamentals ahead of price)**
@@ -296,7 +326,7 @@ User definition:
 **R32　Try momentum lookbacks of half a year (126 days) and one year (252 days), both skipping the latest month**
 
 ```json
-{"formulas": ["RET_SKIP($n, 21, close)"], "portfolio": {"grid": {"n": [126, 252]}}}
+{"formulas": ["RET_SKIP($n, 21, close)"], "params": {"n": [126, 252]}}
 ```
 
 **R33　A self-built MACD histogram (12, 26, 9); larger as a share of price ranks higher**
@@ -848,7 +878,7 @@ User definition:
 **W03　High correlation of revenue growth with three seed stocks but low price correlation**
 
 ```json
-{"formulas": ["MASK(CORR_SEED({\"2330\", \"2454\", \"3711\"}, 1260, 126, 21, 1, 0, RWIN_PCT(12, revenue_m)) > 0.5, NEG(CORR_SEED({\"2330\", \"2454\", \"3711\"}, 252, 21, 1, 0, 0, RET(1, close))))"]}
+{"formulas": ["MASK(CORR_SEED({\"2330\", \"2454\", \"3711\"}, 1260, 126, 21, RWIN_PCT(12, revenue_m)) > 0.5, NEG(CORR_SEED({\"2330\", \"2454\", \"3711\"}, 252, 21, 1, RET(1, close))))"]}
 ```
 
 **W04　Go to cash whenever the 13th of a month is a Friday (exposure 0 that day)**
@@ -914,13 +944,13 @@ User definition:
 **W14　Group by monthly-revenue-growth correlation, compare 20-day returns within each group, the largest gap from the group average first**
 
 ```json
-{"formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
+{"formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
 ```
 
 **W15　Largest average reaction (same-day return) on the last 4 quarterly-report days**
 
 ```json
-{"formulas": ["EWIN(4, 2, EV_CHANGE(revenue), RET(1, close))"]}
+{"formulas": ["EWIN_MEAN(4, EV_CHANGE(revenue), RET(1, close))"]}
 ```
 
 **W16　Stocks that still get picked when 5% noise is added to the 60-day momentum rank (the same seed reruns identically)**

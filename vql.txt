@@ -1,7 +1,8 @@
 VQL (Valynox Quant Language) reference for AI authors. Plain text.
 VQL is the stock-selection language of ValTicker. A person speaks plain words; you write VQL and pass it through MCP:
-score formulas -> backtest formulas; stock pool -> universe; exits -> exit_when / keep_when / grid; other backtest and screening arguments (portfolio, screen_gate, checks, check_params) -> advanced. Look things up with backtest help="guide" (topic=noun query=<plain words> returns a ready formula).
+score formulas -> backtest formulas; stock pool -> universe; adjustable numbers -> params; conditions -> conditions (these four at the top level, never in advanced); exits -> exit_when / keep_when; other backtest and screening arguments (portfolio, screen_gate, checks, check_params) -> advanced. Look things up with backtest help="guide" (topic=noun query=<plain words> returns a ready formula).
 Human editions: VQL.zh-TW.md, VQL.en.md. Example library (plain words -> formula): examples.json.
+This file: https://valticker.com/vql/vql.txt (the same files: https://github.com/valynox/vql).
 Every token you emit (operator names, column keys, units, argument names, error codes) is ASCII; users speak Chinese, so recipes keep the Chinese phrase as the key (白話 -> form).
 Conventions: X = any numeric unit (not BOOL, not CODE). lb+N = adds N days of warm-up. Section 15 lists what is NOT writable yet; everything else compiles.
 
@@ -22,7 +23,7 @@ node  = column[:UNIT] | number[:UNIT] | NAME(params..., inputs...) | $param | "s
 - Parameters (integers) first, inputs after. Zero-input names keep `()`: `MONTH()`, `PARENT_ID(1)`.
 - At most 2 inputs per operator. Two-parameter operators take two numbers: `RET_SKIP(252, 21, close)`.
 - Column names are case-insensitive. `"string"` only inside `in {...}` or right of `==` / `!=` on a code column.
-- `$param` and formal inputs only inside a user function body. A formula must contain a column.
+- `$param` and formal inputs inside a user function body; `$name` of the strategy's `params` / `conditions` (below) in `universe`, `formulas`, `portfolio`. A formula must contain a column.
 
 Operator form = function form (same tree):
 
@@ -53,11 +54,36 @@ ROLL_MEAN(N, c)  = RATIO(WSUM(N, c), N:COUNT)   (share of days)
 c > 0 | c == 1 | c != 0 | c >= 1 = c       c == 0 | c < 1 | c != 1 | c <= 0 = !c
 FILL(c, 0) = FILL(c, 0:BOOL)
 
-Not aliases (error carries the rewritten form): MA SMA AVG MEAN TS_MEAN -> ROLL_MEAN(N, x); SUM TS_SUM -> WSUM; STD STDEV TS_STD -> ROLL_STD; TS_MAX TS_MIN TS_RANK -> ROLL_*; PCT_CHANGE ROC -> RET; SHIFT REF DELAY -> LAG(N, x); RANK PCT_RANK CS_RANK -> CS_PCT(x); lower-case names -> upper case, parameters first (`MA(close, 60)` -> `ROLL_MEAN(60, close)`).
+Not aliases (error carries the rewritten form): MA SMA AVG MEAN TS_MEAN -> ROLL_MEAN(N, x); WMA -> ROLL_MEAN(N, x) + SLOPE(N, x) * (N - 1) / 6; SUM TS_SUM -> WSUM; STD STDEV TS_STD -> ROLL_STD; TS_MAX TS_MIN TS_RANK -> ROLL_*; PCT_CHANGE ROC -> RET; SHIFT REF DELAY -> LAG(N, x); RANK PCT_RANK CS_RANK -> CS_PCT(x); lower-case names -> upper case, parameters first (`MA(close, 60)` -> `ROLL_MEAN(60, close)`).
 
 One vocabulary: score formulas, conditions, screening and checks all use upper-case names, parameters first (`LAG(5, x)` shifts back; `ROLL_MEAN(63, r)`; `MIN(x)` aggregates, `MIN2(a, b)` two numbers). Screening and check names are case-insensitive; old lower-case screening forms (input first, `roll_mean(r, 63)`) still parse to the same tree, an integer constant is accepted on either side, and the old screening `lag(r, k)` (drop k cells) is `SKIP(k, r)`.
 
 Canonical print (lists, reports) reads back to the same tree: function form, constants with units, `(x in {...})`.
+
+### Parameters and conditions: `params`, `conditions`
+
+Two top-level keys of the `backtest` request, beside `universe` / `formulas` / `portfolio`: adjustable numbers go in `params`, true/false conditions go in `conditions`; formulas use `$name`. Same tree as writing it out.
+
+{"market":"TW",
+ "params":{"vol_lots":1000, "pe_max":20, "take":0.1},
+ "conditions":{"ma_up":"ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))",
+               "liquid":"volume / 1000 > $vol_lots",
+               "gm_up":"RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))",
+               "pe_ok":"FN_EP(eps, close) > 1 / $pe_max"},
+ "universe":"$ma_up && $liquid && $gm_up && $pe_ok",
+ "formulas":["RET(20, close)"],
+ "portfolio":{"exit_when":"pos.ret >= $take"}}
+近5日均線向上、成交量大於1,000張、近兩季毛利率連增、本益比小於20、賺 10% 出場
+
+- `params`: numbers only: one value (adjustable parameter) or values to try (array or `{"from","to","step"}`; `portfolio.grid` is its old place, still accepted; one name in both -> `E_NAME_TWICE`). No formulas.
+- `conditions`: true/false formulas only (outermost compare / && / || / !). A condition uses only `$params`, never another `$condition`, never `pos.*` / `acct.*` / `apx.SCORE` / `apx.IN_TOP` (those go in `portfolio.exit_when` / `keep_when`, numbers still in `params`). Combine conditions (and, or, at least k) in `universe`. Substituted in parentheses. Same numbers as writing it out; the library follows the substituted text, so a directly written formula shares the library only with the same parentheses (`(cond1) && (cond2)`).
+- A computed value in between (yield, earnings yield) gets no name: write it where it is used (`FN_DY(250, dps, raw.close) > $min_yield` inside the condition; `FN_EP(eps, raw.close)` in `formulas`).
+- Name: lower-case letter first, `[a-z0-9_]`, <= 32 chars, unique across both blocks, says what it is (numbers `min_...` / `max_...` / `..._days`, conditions `..._ok` / `..._up` / `above_...`), never `c1` / `p2`. User-facing words go in page labels, not here.
+- `$param` and `$condition` work in `universe`, `formulas`, every `portfolio` formula. In `universe` a parameter takes one value (several -> `APX_UNSUPPORTED`, one run per value). A user function's `$param` does not see the strategy's `params`. An unused name -> `E_NAME_UNUSED`.
+- Plan returns `effective.params` (`[{name, value, unit, where}]`, value an array for values to try), `effective.conditions` (`[{name, where}]`), both in first-appearance order; `effective.source` (the strategy text in canonical order: market, params (one-value, then several), conditions, universe, formulas, portfolio; grid names moved into params; two-space indent, one name per line; this is the code a page shows, users may edit it, and it can be sent back unchanged); and in `effective.universe_stats`: `zero_days`, `by_name` (per condition: `avg`, `zero_days`, `last` alone; `without` = whole pool with it taken as true). Pool too strict -> relax the `params` threshold of the condition whose `without.zero_days` drops most. Preview: `backtest help="universe"` with the same `params` and `conditions`.
+- Report: `latest.conds` (condition names) and per stock `latest_picks[].cond` (`{name: true|false|null}` on `latest.date`). With `&&` all true; "at least 2 of 3": `universe = "($a ? 1 : 0) + ($b ? 1 : 0) + ($c ? 1 : 0) >= 2"` (conditions are true/false; `$a + $b + $c >= 2` does not compile).
+- Errors carry `at` (`params.max_pe`, `conditions.pe_ok`, `universe`, `formulas[0]`, `portfolio.exit_when`) and `pos` (character in that string, from 0).
+- Change a parameter = resend the same request with only that number in `params` changed.
 
 3. Units and invalid values
 
@@ -129,7 +155,7 @@ WSKEW(N,x) a N3..252   WKURT(N,x) a N4..252   WACORR(N,k,x) a N3..252 1<=k<=N-2 
 SLOPE(N,x) a N2..252 ->X per day   R2(N,x) a N3..252   MAXDD(N,x) a N2..252 positive
 DIST_HIGH(N,x) r N2..1260 <=0   DIST_LOW(N,x) r N2..1260 >=0
 UP_STREAK(N,x) r N1..252 ->COUNT capped at N   DOWN_STREAK(N,x) r
-WREG(N,mode,y,x) a N3..1260 regression of y on x: mode 0 slope, 1 intercept, 2 today residual, 3 R2, 4 t-stat; (X,X) same unit -> RATIO (1, 2: unit of y); x constant -> invalid; write it by name (REG_*, below)
+REG_SLOPE / REG_INTERCEPT / REG_RESID / REG_R2 / REG_T (N,y,x) a N3..1260 regression of y on x, one name per reading: slope, intercept, today's residual, R2, t-stat of the slope; (X,X) same unit -> RATIO (INTERCEPT, RESID: unit of y); x constant -> invalid
 INV_VOL_KEY(N,x) a N2..1260 RATIO->COUNT weight key = floor(2^30 / vol), vol = floor(sqrt(sum x^2 / k) / 10) in 1e-5 clamped 1..65535 over the k valid cells; k < N/2 -> invalid. inv_vol weighting = INV_VOL_KEY(20, RET(1, close))
 CORR(N,a,b) a N3..252   VOL_RATIO(N,x) r N1..252  x[t] / mean of previous N days
 AMIHUD(N,price,money) a N1..252 (X,AMOUNT)   RESID_MOM(N,a,b) a N3..252
@@ -141,17 +167,17 @@ SCANMAX(r,x) a   ... highest        SCANMIN(r,x) a   ... lowest
 SCANSTD(r,x) a   ... population std (exact, floored once); invalid on the reset day itself
 LATCH(r,x) a     value of x on the last day r was true, held
 SMOOTH(K,a,x) a  K0..756  y += floor(a*(x-y)), start y=x, invalid for K steps after a start
-RWIN(k,mode,x) a k1..12  window over publications (a period = a value change): mode 0 value k periods ago, 1 sum of k, 2 mean, 3 min, 4 max, 5 std, 7 change vs k periods ago; RWIN_QUANT(k,q,x) q-th percentile of the last k (q0..100, 50 = median); RWIN_RANK(k,x) k2.. rank of the newest among the last k ->COUNT
+RWIN_LAG / RWIN_SUM / RWIN_MEAN / RWIN_MIN / RWIN_MAX / RWIN_STD / RWIN_DIFF (k,x) a k1..12  window over publications (a period = a value change): value k periods ago, sum of the last k, mean, min, max, std, change vs k periods ago; RWIN_QUANT(k,q,x) q-th percentile of the last k (q0..100, 50 = median); RWIN_RANK(k,x) k2.. rank of the newest among the last k ->COUNT
 RWIN_PCT(k,x) a  k1..12  (p0-pk)/|pk| ->RATIO
-EWIN(k,mode,b,x) a k1..20 RWIN with a period = a day b is true (x valid): (BOOL,X)->X; RWIN(k,m,x) = EWIN(k,m,EV_CHANGE(x),x); EWIN_QUANT(k,q,b,x), EWIN_RANK(k,b,x) likewise
+EWIN_LAG / EWIN_SUM / EWIN_MEAN / EWIN_MIN / EWIN_MAX / EWIN_STD / EWIN_DIFF (k,b,x), EWIN_QUANT(k,q,b,x), EWIN_RANK(k,b,x) a k1..20 the RWIN_ readings with a period = a day b is true (x valid): (BOOL,X)->X; RWIN_SUM(k,x) = EWIN_SUM(k,EV_CHANGE(x),x)
 
-`RWIN(4, 1, x)` = trailing four quarters; `RWIN(12, 0, revenue_m)` = same month last year; `RWIN_PCT(12, revenue_m)` = monthly revenue YoY; `EWIN(4, 2, EV_CHANGE(revenue_m), RET(1, close))` = mean move on the last 4 revenue release days; `EWIN(4, 2, EV_CHANGE(revenue), RET(1, close))` = mean reaction on the last 4 quarterly-report days (<4 reports -> invalid). Streak: `STREAK(cond)`.
+`RWIN_SUM(4, x)` = trailing four quarters; `RWIN_LAG(12, revenue_m)` = same month last year; `RWIN_PCT(12, revenue_m)` = monthly revenue YoY; `EWIN_MEAN(4, EV_CHANGE(revenue_m), RET(1, close))` = mean move on the last 4 revenue release days; `EWIN_MEAN(4, EV_CHANGE(revenue), RET(1, close))` = mean reaction on the last 4 quarterly-report days (<4 reports -> invalid). Streak: `STREAK(cond)`.
 
 Cross-section (same day, inside the pool):
 
 CS_PCT(x) r ->RATIO 0..1 (<2 members invalid)   CS_Z(x) a   CS_WINZ(k,x) r k5..100 clip at +-k/10 sd
 CS_QCUT(N,x) r N2..100 ->COUNT bucket 0..N-1    CS_RANK_CHG(N,x) r N1..250   CS_RANK_MEAN(N,x) r N2..250
-CS_RANKMIX(L,flags,a,b) r L0..4 flags0..3 (1 invert a, 2 invert b, 3 both) ->RATIO 0..2
+two factors: CS_PCT(a) + CS_PCT(b) ->RATIO 0..2; lower is better on one side: 1 - CS_PCT(b); within group L: CS_PEER_RANK(L, .)
 CS_REL_RET(N,L,x) r N1..252 L0..4   CS_NEUTRAL_IND(L,x,w) r L1..4 valid whenever own x is valid (own w <= 0 too; w only weights the mean)   CS_NEUTRAL_SIZE(x,z) r =GRESID(0,x,z)
 CS_NEUTRAL_COUNTRY(x,w) r   CS_NEUTRAL_MODEL(p,x,q) a  (needs risk-model columns; not on production panels)
 
@@ -217,7 +243,6 @@ CS_PCT(x) = RATIO(GRANK(0,x), MUL(2:RATIO, SUB(GCOUNT(0,x), 1:COUNT)))     CS_PE
 CS_REL_PARENT(L,x) = SUB(x, XL_PARENT(L,x))        CS_RANK_CHG(N,x) = SUB(CS_PCT(x), LAG(N, CS_PCT(x)))
 CS_QCUT(N,x) = MIN2(MUL(CS_PCT(x), N:COUNT), N-1:COUNT)
 CS_WINZ(k,x) = MAX2(MIN2(CS_Z(x), k/10:RATIO), -k/10:RATIO)
-CS_RANKMIX(0,0,a,b) = ADD(CS_PCT(a), CS_PCT(b)); flag 1/2 replaces that side by SUB(1:RATIO, CS_PCT(.)); L>0 uses CS_PEER_RANK(L, .)
 RET(N,x) = MASK(GT(LAG(N,x), 0), RATIO(SUB(x, LAG(N,x)), LAG(N,x)))
 RET_SKIP(N,M,x) = MASK(GT(LAG(N,x), 0), RATIO(SUB(LAG(M,x), LAG(N,x)), LAG(N,x)))
 DIST_HIGH(N,x) = MASK(GT(ROLL_MAX(N,x), 0), RATIO(SUB(x, ROLL_MAX(N,x)), ROLL_MAX(N,x)))   DIST_LOW: ROLL_MIN
@@ -257,15 +282,16 @@ AT_MONTH_START(x) = LATCH(MDAY() < LAG(1, MDAY()), x)                x on the mo
 LISTED_DAYS() = SCANSUM(DAY_INDEX() < 1, MUL(VALID(close), 1:COUNT)) trading days with a close since the panel start
 LISTED_TDAYS() = SUB(cal.tday_idx, list.tday_idx)                    trading days since listing (halts counted)
 MIN_PRICE(p) = raw.close >= p                                         unadjusted close >= p (local currency); US pool default adds MIN_PRICE(5), MIN_PRICE(0) = no floor
+MIN_TURNOVER(p) = p == 0 || ROLL_MEAN(20, px.turnover) >= p          20-day average traded value >= p (local currency); p = 0 = no floor (new listings included); p > 0: short or gappy window = invalid, so listings under 20 days are out; US pool default adds MIN_TURNOVER(1000000)
 MKT_MEAN(x) = RATIO(GSUM_ALL(0,x), GCOUNT_ALL(0,x))                  whole-market equal-weight mean, same value for every stock
-EW_INDEX(p) = EXP(SCANSUM(DAY_INDEX() < 1, FILL(LOG(1 + MKT_MEAN(MASK(common == 1, RATIO(p, LAG(1,p)) - 1))), 0)))   equal-weight market, 1 on day one; members = the market's default pool (US: common == 1 && LAG(1, (apx.MIN_PRICE(5))))
+EW_INDEX(p) = EXP(SCANSUM(DAY_INDEX() < 1, FILL(MASK(MONTH_START(), LOG(LAG(1, MKT_MEAN(MASK(common == 1 && VALID(AT_MONTH_START(LAG(1,p))), LATCH(VALID(p) || MONTH_START(), FILL(RATIO(p, AT_MONTH_START(LAG(1,p))), 1:RATIO))))))), 0))) * MKT_MEAN(MASK(common == 1 && VALID(AT_MONTH_START(LAG(1,p))), LATCH(VALID(p) || MONTH_START(), FILL(RATIO(p, AT_MONTH_START(LAG(1,p))), 1:RATIO))))   equal-weight market reset to equal weights on each month's first trading day, held within the month; members = the market's default pool at the previous month's last close (US: both common == 1 become common == 1 && LATCH(MONTH_START(), LAG(1, MUL((apx.MIN_PRICE(5) && apx.MIN_TURNOVER(1000000)), 1:COUNT))) > 0:COUNT); invalid before the first month start
 GPCT(g,x) = RATIO(GRANK(g,x), ADD(SUB(GCOUNT(g,x), 1:COUNT), SUB(GCOUNT(g,x), 1:COUNT)))   percentile in group 0..1; g level or key
 GTOP(N,first,x) = ORD(first,x) < N   top N per group, exactly N (fixed tie shuffle); first = level 0..4 or key
 CS_TOPK(k,x) = ORD(0,x) < k          top k of the stock pool that day, exactly k
 GZ(first,x) = RATIO(SUB(x, GMEAN_BY(first,x)), GSTD(first,x))   z-score in group; first = level (0 = CS_Z, 1..4 = CS_PEER_Z) or key
-REG_SLOPE / REG_INTERCEPT / REG_RESID / REG_R2 / REG_T (N,y,x) = WREG(N, 0 / 1 / 2 / 3 / 4, y, x)   e.g. REG_SLOPE(60, RET(1, close), MKT_MEAN(RET(1, close)))
-BETA(N,y,x) = WREG(N, 0, y, x) = REG_SLOPE   e.g. BETA(120, RET(1, close), MKT_MEAN(RET(1, close)))   two prices: BETA(N, LOGR(a, LAG(1, a)), LOGR(b, LAG(1, b)))
-RWIN_QUANT(k,q,x) = RWIN(k, 8, q, x); RWIN_RANK(k,x) = RWIN(k, 9, x); EWIN_QUANT(k,q,b,x) = EWIN(k, 8, q, b, x); EWIN_RANK(k,b,x) = EWIN(k, 9, b, x)   quantile = floor(q*(k-1)/100)-th smallest of the last k periods; rank = 2*less + equal - 1 of the newest (0..2k-2), for 0..1 use RATIO(rank, (2k-2):COUNT)   e.g. eps > RWIN_QUANT(8, 50, eps), RWIN_RANK(12, revenue) >= 22
+REG_SLOPE(N,y,x)   e.g. REG_SLOPE(60, RET(1, close), MKT_MEAN(RET(1, close)))
+BETA(N,y,x) = REG_SLOPE(N,y,x)   e.g. BETA(120, RET(1, close), MKT_MEAN(RET(1, close)))   two prices: BETA(N, LOGR(a, LAG(1, a)), LOGR(b, LAG(1, b)))
+RWIN_QUANT(k,q,x), RWIN_RANK(k,x), EWIN_QUANT(k,q,b,x), EWIN_RANK(k,b,x)   quantile = floor(q*(k-1)/100)-th smallest of the last k periods; rank = 2*less + equal - 1 of the newest (0..2k-2), for 0..1 use RATIO(rank, (2k-2):COUNT)   e.g. eps > RWIN_QUANT(8, 50, eps), RWIN_RANK(12, revenue) >= 22
 
 Common combinations (each expands to atoms, `apx.NAME` = `NAME`; `k` = a unitless level 0..4 or a group key, as in GSUM):
 
@@ -289,13 +315,50 @@ VWAP(N) = RATIO(WSUM(N, px.turnover), WSUM(N, volume))         N 1..1260; PRICE 
 
 `MKT_MEAN`, `EW_INDEX`, `MKT_SHARE`, `MKT_COUNT`, `BASKET_MEAN`, `MONTH_START`, `QUARTER_START`, `YEAR_START`, `EVERY` are market-wide: usable in `exposure` and `rebalance_when`. Highest close since listing: `SCANMAX(LISTED_DAYS() == 1 && VALID(close), FILL(close, 0))`.
 
+Usage functions (`SIG_`, 21; text level, `apx.NAME` = `NAME`): read a line x as a flag, COUNT -1 / 0 / +1 (+1 long side, -1 short side, 0 neither or both). Read it with `f > 0`, `f < 0`, `CROSS_UP(f, 0)`, `CROSS_DOWN(f, 0)`. Multiples, ratios, margins are natural numbers (1.5, 0.8); defaults drop from the end. Full text and atoms: `backtest help="<name>"`.
+
+SIG_MEAN(m, k, x)        m 3..50=10 k 0..0.95=0                   x against its own m-bar average   e.g. CROSS_UP(SIG_MEAN(20, 0.3, close), 0)
+SIG_AGO(n, k, x)         n 2..200=5 k 0..0.95=0                   x against n bars ago   e.g. SIG_AGO(10, 0.3, close) > 0
+SIG_TURN(c, x)           c 1..10=1                                x turns   e.g. SIG_TURN(2, close) > 0
+SIG_HOLD(c, x)           c 2..200=3                               x on one side of 0 for c bars in a row   e.g. SIG_HOLD(3, close - ROLL_MEAN(20, close)) > 0
+SIG_RUN_MEAN(c, m, x)    c 2..20=3 m 3..50=10                     x on one side of its own m-bar average for c bars in a row   e.g. SIG_RUN_MEAN(3, 20, close) < 0
+SIG_Z(L, k, x)           L 2..200=20 k 0..3=1                     x's z-score against a threshold   e.g. CROSS_UP(SIG_Z(20, 1.5, close), 0)
+SIG_ATR(v, x, atr)       v 0..5=1                                 x against v times atr   e.g. SIG_ATR(1.5, close - LAG(5, close), ROLL_MEAN(14, high - low)) > 0
+SIG_EXTREME(e, x)        e 2..200=20                              x makes an e-bar new high or low   e.g. SIG_EXTREME(20, close) > 0
+SIG_EDGE(b)                                                       a condition just turns on or off   e.g. SIG_EDGE(close > ROLL_MAX(20, LAG(1, high))) > 0
+SIG_DIVERGE(n, x)        n 5..200=20                              the close diverges from x   e.g. SIG_DIVERGE(20, DIFF(10, close)) > 0
+SIG_VOL(s, l, m, x)      s 3..50=10 l 10..200=50 m 0.1..3=1       x's short-term volatility against its long-term one   e.g. SIG_VOL(10, 50, 1.5, close) > 0
+SIG_RISES(n, k, x)       n 3..50=10 k 1..50=7                     how many of the last n bars x rose   e.g. SIG_RISES(10, 7, close) > 0
+SIG_FIRES(n, k, b)       n 2..100=10 k 1..100=2                   how often a condition held over the last n bars   e.g. SIG_FIRES(10, 3, close > LAG(1, close)) > 0
+SIG_ACCEL(g, c, x)       g 1..20=1 c 1..10=1                      x accelerates   e.g. SIG_ACCEL(5, 2, close) > 0
+SIG_RANGE_POS(n, p, x)   n 2..200=20 p 0..1=0.8                   where x sits in its own n-bar range   e.g. SIG_RANGE_POS(20, 0.8, close) > 0
+SIG_Z_BACK(L, k, x)      L 5..200=20 k 0..3=1                     x's z-score comes back inside the threshold   e.g. SIG_Z_BACK(20, 2, close) > 0
+SIG_ENTER(v, x)          v -1..100=1                              x just becomes v or just leaves it   e.g. SIG_ENTER(3, COUNT(5, close > LAG(1, close))) > 0
+SIG(p, q)                                                         two conditions as one flag   e.g. SIG(close > ROLL_MAX(20, LAG(1, high)), close < ROLL_MIN(20, LAG(1, low))) > 0
+SIG_START(x)                                                      just starts   e.g. SIG_START(close - ROLL_MEAN(20, close)) > 0
+SIG_WITHIN(w, e)         w 1..200 required                        within w bars of an event   e.g. SIG_WITHIN(5, SIG_START(close - ROLL_MEAN(20, close))) > 0
+SIG_QUIET(w, e)          w 1..200 required                        quiet since an event   e.g. SIG_QUIET(20, SIG_TURN(1, close)) > 0
+
+reading(line): usages with several formulas have no name: write the line, then read it (a name above, SIGN, CROSS_UP, FIRST_IN_WINDOW, COUNT, or SIG(p, q)); no number picks a formula.
+
+own average     SIG_START(close - ROLL_MEAN(20, close))   SIG_WITHIN(5, SIG_START(close - ROLL_MEAN(20, close)))   SIG_HOLD(3, close - ROLL_MEAN(20, close))
+two averages    SIGN(ROLL_MEAN(10, close) - ROLL_MEAN(30, close))   SIG_START(ROLL_MEAN(10, close) - ROLL_MEAN(30, close))
+smooth first    SIG_EXTREME(20, ROLL_MEAN(10, close))   SIG_Z(20, 1.5, ROLL_MEAN(10, close))   SIG_RANGE_POS(20, 0.8, ROLL_MEAN(10, close))
+after an event  SIG_WITHIN(5, SIG_TURN(1, close))   SIG_QUIET(20, SIG_EXTREME(20, close))
+how often       SIG_EXTREME(20, COUNT(20, close > LAG(1, close)))   SIGN(DIFF(5, COUNT(20, close > LAG(1, close))))
+bar vs a line   SIG(low < ROLL_MEAN(20, close) && close > ROLL_MEAN(20, close), high > ROLL_MEAN(20, close) && close < ROLL_MEAN(20, close))
+averages        simple ROLL_MEAN(L, x); exponential SMOOTH(L - 1, 2 / (L + 1), x) with numbers (L 10: SMOOTH(9, 2 / 11, close); not the EMA atom); weighted ROLL_MEAN(L, x) + SLOPE(L, x) * (L - 1) / 6
+two lines       SIG_START(a, b)  SIG_HOLD(c, a, b)  SIG_Z(L, k, g, h)  SIG_EXTREME(e, g, h): long side on the first, short side on the second, every parameter written
+                e.g. SIG_HOLD(3, close > ROLL_MEAN(20, close), close < ROLL_MEAN(20, close)) > 0
+
 6. Similarity (derived columns; only data before each period)
 
-CORR_GROUP([lookback[, every[, step[, corr_bp[, quant]]]]], <formula>)   defaults 252, 126, 1, 3000, 1   -> CODE, group key only
-CORR_SEED({"2330", ...}[, lookback[, every[, step[, quant[, how]]]]], <formula>)   defaults 252, 21, 1, 1, 0   -> RATIO -1..1
+CORR_GROUP([lookback[, every[, step[, corr_bp]]]], <formula>)   defaults 252, 126, 1, 3000   -> CODE, group key only
+CORR_SEED({"2330", ...}[, lookback[, every[, step]]], <formula>)   defaults 252, 21, 1   -> RATIO -1..1
+CORR_SEED_MAX / CORR_SEED_MEAN / CORR_SEED_MIN (same parameters): with each seed, then max / mean / min (CORR_SEED: the seeds as one basket)
 
 - `<formula>` = any numeric formula over panel columns, no nesting: returns `RATIO(close, LAG(1, close))`, volume change `DIFF(1, LOG(volume))`, heat `RATIO(volume, ROLL_MEAN(20, volume))`, monthly revenue growth `RWIN_PCT(12, revenue_m)` with `(1260, 126, 21, ...)`, flows `foreign_net`.
-- Points = lookback / step in 20..1024 (quant 0: 20..500). `quant` 1 = ranks inside the window (any series), 0 = return style. `corr_bp` 3000 = 0.3. Seeds 1..64 codes. `how`: 0 seeds as one basket, 1 max, 2 mean, 3 min.
+- Points = lookback / step in 20..1024. Rank correlation (ranks inside the window; any series). `corr_bp` 3000 = 0.3. Seeds 1..64 codes.
 - Group = every pair at correlation >= threshold. A stock alone: `GRANK` invalid, `GCOUNT` = 1.
 - In a score formula both are part of the library identity; inside a condition or `weight` they are not.
 - Score vs group: `MASK(VALID(GRANK(k, x)), SUB(x, RATIO(GSUM(k, x), GSUM(k, MASK(VALID(x), 1:RATIO)))))`.
@@ -322,7 +385,7 @@ margin                  next trading day's row; carried
 dps                     event column: valid only on the trading day after ex-dividend
 raw.*                   that day's close, same row as close
 
-`close open high low` are adjusted prices. Publication day of a carried column = `EV_CHANGE(col)`; windows by period = `RWIN`. `eps` = average single-quarter EPS over the last four quarters.
+`close open high low` are adjusted prices. Publication day of a carried column = `EV_CHANGE(col)`; windows by period = `RWIN_...`. `eps` = average single-quarter EPS over the last four quarters.
 
 Derived data (5 financial ratios from data columns; written as calls, names and results unchanged; noun list level `data`). `=` gives the bit-identical atom form:
 
@@ -334,9 +397,24 @@ FN_ACCRUAL(N,accrual,assets) accrual ratio, N1..252: 4*a / mean(assets today, N 
 
 8. Stock pool
 
-`backtest universe="<BOOL per day and stock>"`. Invalid cells (warm-up included) are out. Cross-section members inside the condition = the pool before the filter. One library = one pool. Omitted = all common stocks (`common_only` default true); US also adds `apx.MIN_PRICE(5)` after the frame (stated MIN_PRICE wins, `apx.MIN_PRICE(0)` = include penny stocks; a pool that only names symbols gets nothing added). Do not add other conditions the user did not state (no default liquidity or listing-age filter). At most 20 listed symbols; beyond that use a class noun or a seed basket.
+`backtest universe="<BOOL per day and stock>"`. Invalid cells (warm-up included) are out. Cross-section members inside the condition = the pool before the filter. One library = one pool. Omitted = all common stocks (`common_only` default true; US blank-check SPACs still unmerged or delisted unmerged count as not common; a merged company's pre-merger SPAC days still count as common); US also adds `apx.MIN_PRICE(5) && apx.MIN_TURNOVER(1000000)` after the frame (each by its own name: a stated MIN_PRICE or MIN_TURNOVER wins for that item, `apx.MIN_PRICE(0)` = include penny stocks, `apx.MIN_TURNOVER(0)` = include thinly traded stocks; a pool that only names symbols gets neither). Do not add other conditions the user did not state (no other default liquidity or listing-age filter). At most 20 listed symbols; beyond that use a class noun or a seed basket.
 
 Class nouns (conditions only; defined on each market's industry codes, usable where that market has them, list: `backtest help="universe"`; otherwise a correlation basket, section 6): `cls.FIN() cls.SEMI() cls.TECH() cls.COMM() cls.HEALTH() cls.STAPLES() cls.DISCR() cls.INDU() cls.MATER() cls.ENERGY() cls.UTIL() cls.REALTY() cls.SHIPPING() cls.STEEL() cls.PLASTIC() cls.ECOMP() cls.PC() cls.OPTO() cls.BIO() cls.CONSTR() cls.GREEN()`; US has the first 12 (GICS sectors, `cls.SEMI()` = 453010), the rest are TW only. Exclude: `!cls.FIN()`. No industry = neither `cls.X()` nor `!cls.X()`; to keep them: `FILL(!cls.FIN(), 1:BOOL)`.
+
+Common screening recipes (also in `backtest help="guide"`; quarterly and monthly data: last period `RWIN_LAG(1, x)`, never `LAG(63, ...)`; rank inside a condition with `CS_PCT`, there is no `CS_RANK`):
+
+- 5-day average rising: `ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))`
+- Above the 60-day average (20 for the monthly line, 250 for the yearly line): `close > ROLL_MEAN(60, close)`
+- Volume above 1,000 lots (Taiwan) (a Taiwan lot is 1,000 shares; for US stocks compare shares directly): `volume / 1000 > 1000`
+- Gross margin up two quarters in a row (last quarter = RWIN_LAG(1, x), two quarters ago = RWIN_LAG(2, x), N quarters: chain up to RWIN_LAG(N, x); never day counts like LAG(63, ...) on quarterly or monthly data): `RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))`
+- P/E below 20 (eps = average single-quarter EPS of the last four quarters, FN_EP = 1 / P/E; unadjusted close as the price; loss-making companies have a negative FN_EP and fail it): `FN_EP(eps, raw.close) > 1 / 20`
+- Lowest P/E, the cheapest few (use this as the score formula, higher = cheaper, largest first, the holdings count takes the top names; loss-making companies are negative and rank last; never sort the per column from low to high (loss-making companies have per 0 and come first)): `FN_EP(eps, raw.close)`
+- Exclude profits propped up by non-operating income (operating income of the last four quarters above half of their net income = most of the profit comes from the core business; pair it with the lowest P/E recipe to drop stocks that look cheap only because of non-operating gains such as asset sales or investment income; sum quarterly data by period with RWIN_SUM(4, x)): `RWIN_SUM(4, fund.op_income) > 0.5 * RWIN_SUM(4, net_income)`
+- Dividend yield above 5% (trailing four-quarter cash yield): `FN_DY(250, dps, raw.close) > 0.05`
+- Monthly revenue up more than 20% year on year (against the same month last year; quarterly revenue: RWIN_PCT(4, revenue)): `RWIN_PCT(12, revenue_m) > 0.2`
+- Ranking, the largest / smallest few (score formula x = largest first, NEG(x) = smallest first, the holdings count takes the top names; a market-wide rank inside a condition is CS_PCT(x) (0..1, 1 = largest), smallest first CS_PCT(NEG(x)); there is no CS_RANK; e.g. the smallest 20% by market cap): `CS_PCT(NEG(fund.mktcap)) >= 0.8`
+- Stop loss 8%, take profit 10%: put `{"stop_loss": 0.08, "take_profit": 0.1}` in `params` and write `exit_when` as `pos.ret <= -$stop_loss || pos.ret >= $take_profit`
+- At least k of several conditions (count 1 for each condition that holds and compare the sum, e.g. at least two of three; a condition is true or false and cannot be added directly as `$a + $b`): put `{"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "above_ma60": "close > ROLL_MEAN(60, close)", "liquid": "volume / 1000 > 1000"}` in `conditions` and write `universe` as `($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) >= 2`
 
 `universe` vs `portfolio.hold`: `universe` ranks only inside the pool; `hold` ranks on the whole market and only buys/holds names that pass.
 
@@ -383,7 +461,7 @@ exit_below        PRICE level, may use pos.entry / pos.peak   sold intraday when
 exit_above        PRICE level, same                     sold intraday when the high touches it; terms joined by MIN2
 lock              limit|none   omitted: simulated when the panel has raw.high/raw.low/raw.limit_up/raw.limit_down (plan says limit / none / unavailable; US: no_limits, no price limits)
 reentry_days      0..10000     no buy-back within N trading days after an exit_when or touch exit
-grid              {name: [values] | {"from":, "to":, "step":}}   numbers written $name in exit_when / keep_when / exit_below / exit_above are tried over these values (one shared grid); base-grid settings x sets <= 32,767; window lengths allowed (every set starts after the longest warm-up); also the base grid: pl / reb / n / wk (below)
+grid              {name: [values] | {"from":, "to":, "step":}}   numbers written $name in exit_when / keep_when / exit_below / exit_above are tried over these values (one shared grid; old place of the top-level params, write new ones in params); base-grid settings x sets <= 32,767; window lengths allowed (every set starts after the longest warm-up); also the base grid: pl / reb / n / wk (below)
 grid_by           screening expression (the ordering)   orders a formula's combinations, larger first; with grid default apx.SHARPE and one set kept per portfolio setting; without grid it orders the portfolio settings
 initial_capital   1..1e12      default 1000000, in the market's currency (TW TWD, US USD; also min_fee, contribution); with lot / min_fee / contribution adds a share-level account
 lot               odd|board    default odd (1 share); board = TW 1,000-share lots
@@ -440,9 +518,9 @@ contribution_every month|rebalance   default month
 賺錢的續抱                      {"keep_when":"pos.ret > 0"}
 400 萬分 10 檔、零股            {"max_positions":10,"initial_capital":4000000,"lot":"odd","min_fee":20}
 每月定期投入 5,000 元           {"initial_capital":5000,"contribution":5000,"contribution_every":"month","lot":"odd"}
-停損停利幫我試幾組              {"exit_when":"pos.ret <= -$stop || pos.ret >= $take","grid":{"stop":[0.05,0.08,0.1],"take":[0.15,0.2,0.3]}}
-回落幾 % 出場各試一次           {"exit_when":"pos.drawdown >= $dd","grid":{"dd":{"from":0.06,"to":0.14,"step":0.02}}}
-盤中停損幅度各試一次           {"exit_below":"pos.entry * $floor","grid":{"floor":[0.9,0.92,0.95]}}
+停損停利幫我試幾組              {"exit_when":"pos.ret <= -$stop || pos.ret >= $take"} + params {"stop":[0.05,0.08,0.1],"take":[0.15,0.2,0.3]}
+回落幾 % 出場各試一次           {"exit_when":"pos.drawdown >= $dd"} + params {"dd":{"from":0.06,"to":0.14,"step":0.02}}
+盤中停損幅度各試一次           {"exit_below":"pos.entry * $floor"} + params {"floor":[0.9,0.92,0.95]}
 
 Backtest rules as formulas (the arguments above are shorthand; plan maps these back, bit-identical):
 
@@ -468,7 +546,7 @@ e.g. B12c `{"rebalance_when":"apx.EVERY(21)","weight":"apx.SHARE(apx.PICK(10, fa
 
 10. Formulas and values to try
 
-Numbers to try inside a formula: write `$name`, values in the one `grid` (`portfolio.grid`): `formulas=["RET_SKIP($n, 21, close)"]`, `grid {"n":[126,252]}` = the two trees written directly (same identity). A name in a formula -> one tree per value; a name in hold / exposure / weight / exit_when / keep_when / exit_below / exit_above / sizing -> variants of each tree. `{"formulas":["RET($n, close)"],"portfolio":{"exit_when":"pos.ret <= -$stop","grid":{"n":[60,120],"stop":[0.08,0.1]}}}` = 2 trees x 2 variants. Same name on both sides -> `E_GRID_SHARED`. Formula names: <= 256 values each, <= 20000 trees, window lengths OK. Plan: `effective.formula_grid`.
+Numbers to try inside a formula: write `$name`, values in the top-level `params` (old place `portfolio.grid`, one table): `formulas=["RET_SKIP($n, 21, close)"]`, `params {"n":[126,252]}` = the two trees written directly (same identity). A name in a formula -> one tree per value; a name in hold / exposure / weight / exit_when / keep_when / exit_below / exit_above / sizing -> variants of each tree. `{"params":{"n":[60,120],"stop":[0.08,0.1]},"formulas":["RET($n, close)"],"portfolio":{"exit_when":"pos.ret <= -$stop"}}` = 2 trees x 2 variants. Same name on both sides -> `E_GRID_SHARED`. Formula names: <= 256 values each, <= 20000 trees, window lengths OK. Plan: `effective.formula_grid`. Values may be column names too (value = the text written there): `formulas=["CS_PCT(RET(60, $x))"]`, `grid {"x":["close","px.vwap"]}` = the two written directly; any columns, numbers and names may mix; each combination compiles by the usual rules (error adds `from` formula and `grid` values); never an operator name (`$f(...)` -> `E_GRID`, fix = formulas written out); portfolio-rule names take numbers only (column -> `E_GRID`).
 
 Each tree tries a base grid of portfolio settings, default 16: long threshold apx.IN_TOP 160 / 170 / 180 / 190 x rebalance 5 / 21 x positions 5 / 10; `screen_pick` keeps one. Each axis is a `$name` + `grid`: `apx.IN_TOP($pl)` in hold, `apx.EVERY($reb)`, `apx.PICK($n, ...)`, key `$wk == 0 ? 1 : INV_VOL_KEY(20, RET(1, close))`; only `grid` = `{"grid":{"reb":[5,10,21]}}` (names pl / reb / n / wk). One value = the plain number (same library). Those $names only in those places. apx.RANK_KEY(p): p = the apx.IN_TOP p. `{"grid":{"pl":[0]}}` = no threshold. apx.IN_TOP / apx.RANK_KEY only in portfolio. Portfolio rules (`exit_when` ...) apply to every formula given.
 
@@ -480,9 +558,9 @@ Multiple testing: every (tree x portfolio setting x threshold set of `grid`) is 
 
 Screening expressions: same operators (plus `%`), doubles; comparing `nan` = unknown (&& || three-valued: false && unknown = false, true || unknown = true; unknown threshold = fail); a nan member makes an aggregate nan (FILTER(x, HAS(x)) to skip), COUNT/LEN count cells; series stay day-aligned, ROLL first n-1 / SKIP, LAG first k / DIFF first day not in the set; the result must be a scalar.
 
-series  r (daily net return, costs deducted)  m (equal-weight mean of the pool)  b (market index daily return, total return index mkt.idx_tr; nan without that column)
+series  r (daily net return, costs deducted)  m (pool equal-weight benchmark, same as the report's and EW_INDEX: equal weights reset each month start, held within the month)  b (market index daily return, total return index mkt.idx_tr; nan without that column)
         year  month  regime (+1 bull / -1 bear / 0)  half (1|2)  day  pos
-scalars cs_bp ts_bp novel_bp short_bp total_bp n_nodes | net_ret_1e6 max_dd_1e6 n_rebalances avg_positions_x100 breadth_min(min selectable over rebalance days; days with no valid rank skipped)
+scalars cs_bp ts_bp novel_bp short_bp(10000-(nodes-1)*1500, >=0; not in apx.TOTAL) total_bp n_nodes | net_ret_1e6(sum of daily net returns: additive, not compounded, not annualized) max_dd_1e6 n_rebalances avg_positions_x100 breadth_min(min selectable over rebalance days; days with no valid rank skipped)
         reb_days p_long p_short max_positions cost_bp weight_mode | n_days day_first day_mid n_symbols
         ic_x1e4 ic_t_x100 ic_pos_x1e4 ic_days spread_1e6 spread_days quint_1e6_1..5 quint_days quint_rho_x1e4 quint_mono_x1e4
         turnover_bp_avg turnover_days breadth_med breadth_days ic_decay_x1e4_{1,5,21,63} ic_decay_days_{1,5,21,63} ic_half_life_days ic_h1_x1e4 ic_h2_x1e4
@@ -510,12 +588,12 @@ apx.SHARPE_H1  apx.SHARPE_H2  apx.SHARPE_Y_MIN  apx.SHARPE_BULL  apx.SHARPE_BEAR
 apx.EXCESS_B_ANN = apx.ANN_OF(r - b)  apx.IR_B = apx.SHARPE_OF(r - b)  apx.BETA_B = apx.BETA_OF(r, b)  apx.YEARS_BEAT_B = MEAN(BY_PROD1(year, r) > BY_PROD1(year, b))
 apx.B_ANN = apx.ANN_OF(b)  apx.BEAT_B_ANN = apx.ANN_RET - apx.B_ANN   (vs any series x: apx.ANN_RET - apx.ANN_OF(x))
 apx.ROLL_SHARPE_MIN = MIN(ROLL_MEAN(252, r) / ROLL_STD(252, r)) * SQRT(252)   apx.ROLL_RET_MIN = MIN(EXP(ROLL_SUM(252, LOG(1 + r)))) - 1
-apx.TOTAL = FLOOR((3 * cs_bp + 2 * ts_bp + 3 * novel_bp + 2 * short_bp) / 10)   (= total_bp; default order of settings)
+apx.TOTAL = FLOOR((3 * cs_bp + 2 * ts_bp + 3 * novel_bp) / 8)   (= total_bp; default order of settings)
 
 One threshold `screen_gate` (may use `check.<NAME>.<output>`: split at top-level `&&`, parts with `check.*` run after the checks, the rest before; needs that check on) and one ordering `portfolio.grid_by` (orders a formula's combinations, larger first; default combined score). Old `screen_admit` = appended to `screen_gate`; `screen_pick` as before; `check.*` in `screen_pick`/`grid_by` = `E_CHECK_STAGE`. Risk/multitest atoms in `screen_pick` are evaluated once computed; `round_pbo` failing in `screen_gate` moves the round's admissions out. Report job (`submit_report`): `screen_gate` picks which admitted strategies get reports, `grid_by` orders them (default `ic_t_x100`, nan last, ties in library order), first `top` (0 = all); no `check.*`.
 
 月勝率至少六成                 screen_gate="apx.MONTH_WIN >= 0.6"
-每一年都贏同範圍等權平均       screen_gate="MIN(BY_SUM(year, r - m)) > 0"
+每一年都贏同範圍等權基準       screen_gate="MIN(BY_SUM(year, r - m)) > 0"
 全期年化贏同期含息大盤         screen_gate="apx.BEAT_B_ANN > 0"
 七成以上的年份贏大盤指數       screen_gate="apx.YEARS_BEAT_B >= 0.7"
 任一年持有都不虧超過 15%       screen_gate="apx.ROLL_RET_MIN > -0.15"
@@ -549,7 +627,7 @@ runs[]      <= 8; id required; not written = original
                      | ENTRY_DELAY(n) = SCORE(LAG(n, score)) | ENTRY_DELAY_ASOF(n) = SCORE(LAG(n, CS_PCT(score)))
                      | RETUNE(f) (every day-count arg x f/100, floored, clamped to the op's range; f 1..1000) | RETUNE_AT(i, f) (only the i-th, text order, 0-based); both apply first, before SCORE
                      | SCORE_NOISE(k, amp_bp) = SCORE(ADD(CS_PCT(score), MUL(amp_bp / 10000, NOISE(k)))) (draw k depends only on k, like RANDOM_HALF: same bits on re-run, in any check or run)
-                     day-count args = chapter-4 N args (+ RWIN/EWIN/RWIN_PCT periods, sequence-pattern W); prog.n_windows = their count; too few -> that formula fails, record "error":"E_FORMULA_NO_WINDOW"; record adds clamped
+                     day-count args = chapter-4 N args (+ RWIN_/EWIN_/RWIN_PCT periods, sequence-pattern W); prog.n_windows = their count; too few -> that formula fails, record "error":"E_FORMULA_NO_WINDOW"; record adds clamped
             rebalance days (at most one): REBALANCE_WHEN(market-wide BOOL) (same rule as rebalance_when) | REBALANCE_WHEN(apx.EVERY(n)) = old key rebalance_days n | PHASE(n, k) = REBALANCE_WHEN(EVERY(n, k))
             days (any number, weights multiply; positions unchanged, metrics recollected per day): DAYS(w) (w = screening-language weight over this run's r m year month regime half day b; 0 = drop, n = count n times, max 32; warm-up / FILTERed days = drop; a member day with invalid w makes the recollected fields invalid (net_ret: any day; IC fields: any rebalance day); keep only known weights: FILTER(w, HAS(w)))
                      | DROP_TOP_DAYS(k) = DAYS(rank_desc(r) > k) | DROP_BOTTOM_DAYS(k) = DAYS(rank_desc(-r) > k) | ONLY_DAYS(cond) = DAYS(cond) | BOOTSTRAP(seed, block) = DAYS(boot(seed, block))
@@ -611,7 +689,7 @@ use         checks=["user.local.NAME"]
 
 nodes per formula   128 after expansion to atoms (reserved functions (marked r) count as 1; equal sub-expressions once); depth 128; text nesting 128; user-function expansion 128; inputs per operator 2
 windows             1260: LAG DIFF WSUM ROLL_MEAN ROLL_MAX ROLL_MIN ROLL_STD ROLL_RANK WRANK COUNT FIRST_IN_WINDOW WDROP | 250: CS_RANK_CHG CS_RANK_MEAN EV_POST_N EV_DAYS_SINCE
-                    84: EMA | 756: SMOOTH K | 256: sequence-pattern W | 12: RWIN k | 20: EWIN k | 252: everything else
+                    84: EMA | 756: SMOOTH K | 256: sequence-pattern W | 12: RWIN_ k | 20: EWIN_ k | 252: everything else
 warm-up             < panel days / 3 (TW panel 4127 days -> 1375); config {"lookback_div": 2} relaxes it
 exit rules          one pos.* formula holds <= 15 intermediate values
 other               CORR points 20..1024; seeds 1..64; 20 listed symbols in a pool; $name in formulas 20000 trees; base grid x threshold sets 32,767; 8 checks
@@ -639,6 +717,12 @@ E_POS_RULE                     look-back function or LAG(k>=2) on pos.*, pos.ran
 E_POS_GROUP             only one of group_by / group_cap, or pos.* in group_by -> give both
 E_POS_SIZE              sizing / account argument out of range or missing partner (size_init needs add_when; gross_max > 1 needs margin_rate); weight multiple off the 0.01 grid
 E_EMPTY_UNIVERSE        0 stocks on every day -> relax (avg < 1 a day still runs)
+E_NAME_UNKNOWN          $name in neither params nor conditions (nor grid) (reply: 3 nearest) -> numbers in params, conditions in conditions
+E_NAME_FORM / E_NAME_UNUSED   name shape ([a-z][a-z0-9_]{0,31}) / unused name -> delete
+E_NAME_TWICE            same name in params and conditions (or grid) -> rename one; grid one into params
+E_PARAM_VALUE           params value not a number or values to try (e.g. a formula) -> conditions to conditions; computed values inline
+E_COND_VALUE            conditions value is a number (-> params) / a value (-> add a comparison) / uses another $condition (-> combine in universe) / reads pos.* (-> exit_when / keep_when)
+(every name error and every compile error after substitution carries at = block.name or field, pos = character in it)
 E_UNKNOWN_CODE / E_AMBIGUOUS_NAME   code not in this market (TW: industry numbers, TW / TWO, "2330"; US: XNAS ..., "AAPL"); write the full column key
 E_CHECK_STAGE           check.* in screen_pick / grid_by, or in screen_gate with that check off
 E_NO_BENCH              threshold uses the benchmark (b, apx.*_B*, apx.YEARS_BEAT_B) but the panel has no mkt.idx_tr; drop it or use e.g. apx.ANN_RET >= 0.15
@@ -668,11 +752,11 @@ CORR window above 252
 低股價淨值比                    FN_BP(FN_PS(equity, shares), close)
 高殖利率                        FN_DY(250, dps, raw.close)
 高 ROE                          FN_ROE(net_income, equity)
-營收成長（台股）                FN_YOY(252, revenue_m)        (by period: RWIN_PCT(12, revenue_m))
+營收成長（台股）                RWIN_PCT(12, revenue_m)        (by period)
 股價創新高                      DIST_HIGH(250, close)
 比大盤強                        SUB(RET(60, close), RET(60, mkt.idx_tr))   (mkt.idx_tr: TW idx.taiex_tr, US idx.spx_tr)
 贏過全市場平均                  RET(20, close) - MKT_MEAN(RET(20, close))
-兩個條件一起看                  CS_RANKMIX(0, 2, FN_EP(eps, close), RVOL(60, close))
+兩個條件一起看                  CS_PCT(FN_EP(eps, close)) + (1 - CS_PCT(RVOL(60, close)))
 三因子等權                      ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))
 產業內比                        CS_REL_PARENT(1, RET(20, close))
 市值分組內比                    GDEMEAN(CS_QCUT(5, fund.mktcap), RET(20, close))
@@ -682,7 +766,7 @@ CORR window above 252
 投信買超第一天（台股）          MASK(FIRST_IN_WINDOW(11, trust_net > 0), RATIO(trust_net, volume))
 月營收公布當天的反應（台股）    MASK(EV_CHANGE(revenue_m), RET(1, close))
 季報公布後第 5 天               MASK(LAG(5, EV_CHANGE(revenue)), RATIO(close, LATCH(EV_CHANGE(revenue), LAG(1, close))))
-財報月用盈餘成長、其他月用動能  MONTH() in {3, 5, 8, 11} ? CS_PCT(FN_EGROW(252, eps)) : CS_PCT(RET(60, close))
+財報月用盈餘成長、其他月用動能  MONTH() in {3, 5, 8, 11} ? CS_PCT(RWIN_PCT(4, eps)) : CS_PCT(RET(60, close))
 月初反轉、其他時間動能          TDAY_OF_MONTH() <= 5 ? CS_PCT(NEG(RET(5, close))) : CS_PCT(RET(20, close))
 多頭排動能、空頭排反轉          EW_INDEX(close) > ROLL_MEAN(250, EW_INDEX(close)) ? CS_PCT(RET(60, close)) : CS_PCT(NEG(RET(60, close)))
 跟 2330 相關性高                CORR_SEED({"2330"}, RATIO(close, LAG(1, close)))
@@ -690,7 +774,7 @@ CORR window above 252
 比表現相近的股票強              GDEMEAN(CORR_GROUP(RATIO(close, LAG(1, close))), RET(20, close))
 收盤價個位數是 8                MASK(FLOOR(raw.close % 10) == 8, RET(20, close))
 每個產業裡股價最低的那一檔          MASK(close <= GMIN(1, close), NEG(close))
-距上次月營收創新高越近越好（台股）  NEG(SINCE(EV_CHANGE(revenue_m) && revenue_m >= ROLL_MAX(250, revenue_m)))
+距上次月營收創新高越近越好（台股）  NEG(SINCE(EV_CHANGE(revenue_m) && revenue_m >= RWIN_MAX(12, revenue_m)))
 上個月漲最多                    PREV_MONTH_RET(close)
 跟台積電日報酬相關性高          CORR(250, RET(1, close), BASKET_MEAN(symbol == "2330", RET(1, close)))
 同產業平均漲幅（產業動能）          GMEAN(1, RET(20, close))

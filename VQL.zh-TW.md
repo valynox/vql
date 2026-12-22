@@ -3,7 +3,7 @@
 - VQL 是 ValTicker 的選股策略語言：一門語言寫分數公式、選股範圍、回測規則、篩選與檢驗。作者通常是 AI——人講白話，AI 經 MCP 寫成 VQL。
 - 同一份內容另有英文版 `VQL.en.md`、給 AI 讀的純文字版 `vql.txt`，以及白話 → 寫法的範例庫 `EXAMPLES.zh-TW.md`（機器讀的 `examples.json`）。
 - 這份只寫現在能用的寫法；文中的例子都過了 plan（只驗寫法、不開跑）。
-- 在 MCP 裡：分數公式放 `backtest` 的 `formulas`，選股範圍放 `universe`，出場放 `exit_when`／`keep_when`／`grid`，其餘回測與篩選參數（`portfolio`、`screen_gate`、`checks`、`check_params`…）放 `advanced`；查寫法用 `backtest help="guide"`。
+- 在 MCP 裡：分數公式放 `backtest` 的 `formulas`，選股範圍放 `universe`，可調的數字放 `params`、條件放 `conditions`（這四個都在最上層，`params`、`conditions` 不放 `advanced`），出場放 `exit_when`／`keep_when`，其餘回測與篩選參數（`portfolio`、`screen_gate`、`checks`、`check_params`…）放 `advanced`；查寫法用 `backtest help="guide"`。
 
 目錄：1 VQL 是什麼｜2 文法｜3 值與單位｜4 全部算子｜5 保留函數的原子定義式｜6 相似度｜7 資料欄｜8 選股範圍｜9 回測｜10 公式與要試的數值｜11 篩選指標與檢驗｜12 自訂函數｜13 上限｜14 錯誤碼與怎麼改｜15 還不能寫的｜16 附錄：完整範例
 
@@ -76,7 +76,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 | 欄鍵 | 面板的欄名，不分大小寫；可帶 `:單位` 核對 | `close`、`fund.mktcap`、`fund.mktcap:AMOUNT` |
 | 數字 | 十進位，可帶小數與 `e` 指數；可帶 `:單位` | `20`、`0.5:RATIO`、`-0.08`、`5e9`、`1.5e-3` |
 | 呼叫 | **參數在前、輸入在後**；零輸入照帶括號 | `ROLL_MEAN(20, close)`、`MONTH()`、`PARENT_ID(1)` |
-| 兩個參數的算子 | 兩個數字分開寫 | `RET_SKIP(252, 21, close)`、`RWIN(4, 1, revenue)` |
+| 兩個參數的算子 | 兩個數字分開寫 | `RET_SKIP(252, 21, close)`、`RWIN_QUANT(8, 50, revenue)` |
 | `$參數名` | 只在自訂函數的 body 裡（第 12 章） | `WSUM($m, x)` |
 | 字串 | `"…"`，只在 `in {…}` 裡或代碼欄 `==`／`!=` 的右邊 | `symbol == "2330"` |
 | 空白 | 空白、換行都可以，不影響意思 | |
@@ -133,7 +133,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 |---|---|
 | `0.5:RATIO`、`20:DAYS`、`1:COUNT`、`0:PRICE` | 明寫單位的常數 |
 | `close > 100` | 沒寫單位的數字照另一邊的單位讀（這裡是 `100:PRICE`） |
-| `WREG(20, 0, close, 100)`、`CLIP(close, 10, 100)` | 同一組輸入（加減、比大小、`MAX2`／`MIN2`、`FILL`、`?:` 的兩支、`WREG` 的 y 與 x、保留函數同一列的 X 輸入）是同一種量：沒寫單位的常數跟有單位的那個（這裡都是 PRICE）。原子跟保留函數同一條 |
+| `REG_SLOPE(20, close, 100)`、`CLIP(close, 10, 100)` | 同一組輸入（加減、比大小、`MAX2`／`MIN2`、`FILL`、`?:` 的兩支、`REG_*` 的 y 與 x、保留函數同一列的 X 輸入）是同一種量：沒寫單位的常數跟有單位的那個（這裡都是 PRICE）。原子跟保留函數同一條 |
 | `FILL(MASK(r, close), MASK(NOT(r), 0))`、`close + LAG(1, 5)` | 常數包在輸出跟輸入同單位的原子裡（`MASK` 的值、`LAG`、`NEG`、`ROLL_*`、`SCANSUM` 的值…）也一樣跟（這裡 `0`、`5` 是 PRICE） |
 | `close / LAG(20, close) > 1.1` | 左邊是 RATIO，`1.1` 讀成 `1.1:RATIO` |
 | `MUL(x, 2)`、`RATIO(x, 3)` | 乘除的常數沒有另一邊可照時讀成 RATIO（不帶單位的倍數） |
@@ -198,7 +198,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 
 <!-- range-algo:begin -->
 
-「看一批格子、算出一個數」的函數＝範圍×算法。名字照規律：最近 N 天 `ROLL_…` 與 `W…` 兩種字頭互通，最近 k 次公布 `RWIN_…`（`RWIN_SUM(4, eps)`＝`RWIN(4, 1, eps)`）、最近 k 次事件 `EWIN_…`，同一群 `G…`。同一格用「＝」連起來的是同一棵樹，印出來是第一個名字。—＝現在要用別的寫法組。
+「看一批格子、算出一個數」的函數＝範圍×算法。名字照規律：最近 N 天 `ROLL_…` 與 `W…` 兩種字頭互通，最近 k 次公布 `RWIN_…`（`RWIN_SUM(4, eps)`）、最近 k 次事件 `EWIN_…`，同一群 `G…`。同一格用「＝」連起來的是同一棵樹，印出來是第一個名字。—＝現在要用別的寫法組。
 
 | 算法 | 最近 N 天 | 從條件上次成立以來 | 最近 k 次公布／事件 | 同一天同一群 |
 |---|---|---|---|---|
@@ -214,7 +214,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 | 取某一格 | `LAG` | `LATCH` | `RWIN_LAG`、`EWIN_LAG` | 不適用 |
 | 跟某一格的差 | `DIFF`、`RET` | — | `RWIN_DIFF`、`EWIN_DIFF`、`RWIN_PCT` | 不適用 |
 | 極值離今天多久 | `WARG`＝`ROLL_ARG` | — | — | 不適用 |
-| 兩條數字的關係 | `WREG`＝`ROLL_REG`、`CORR` | — | — | `GRESID` |
+| 兩條數字的關係 | `REG_SLOPE`、`REG_INTERCEPT`、`REG_RESID`、`REG_R2`、`REG_T`、`CORR` | — | — | `GRESID` |
 | 偏態／峰度／自相關 | `WSKEW`、`WKURT`、`WACORR` | — | — | — |
 | 絕對離差和 | `WMAD`＝`ROLL_MAD` | — | — | — |
 | 最大跌幅 | `WDROP`＝`ROLL_DROP`、`MAXDD` | — | — | 不適用 |
@@ -234,7 +234,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 | 兩個參數拆開印 | `RET_SKIP(252, 21, close)` |
 | 集合 | `(MONTH() in {3, 5, 8, 11})` |
 | 群鍵版 | `GSUM_BY(PARENT_ID(1), volume)` |
-| 衍生欄（第 6 章）印成整個呼叫 | `CORR_GROUP(252, 126, 1, 3000, 1, RATIO(close, LAG(1, close)))` |
+| 衍生欄（第 6 章）印成整個呼叫 | `CORR_GROUP(252, 126, 1, 3000, RATIO(close, LAG(1, close)))` |
 
 ### 2.7 寫錯時的回應：錯在哪＋可照貼的改法
 
@@ -245,6 +245,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 | 寫了 | 改法 | 例 |
 |---|---|---|
 | `MA`、`SMA`、`AVG`、`MEAN`、`ROLL_AVG`、`TS_MEAN` | `ROLL_MEAN(N, x)` | `MA(close, 60)` → `ROLL_MEAN(60, close)` |
+| `WMA`（線性加權均線） | `ROLL_MEAN(N, x) + SLOPE(N, x) * (N - 1) / 6` | `WMA(20, close)` → `ROLL_MEAN(20, close) + SLOPE(20, close) * 19 / 6` |
 | `SUM`、`MOVING_SUM`、`TS_SUM` | `WSUM(N, x)` | `SUM(volume, 5)` → `WSUM(5, volume)` |
 | `STD`、`STDEV`、`ROLL_STDEV`、`TS_STD` | `ROLL_STD(N, x)` | |
 | `TS_MAX`、`TS_MIN`、`TS_RANK` | `ROLL_MAX`、`ROLL_MIN`、`ROLL_RANK` | |
@@ -281,6 +282,172 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 - 三個槽同一套名字：`LAG(k, x)` 在篩選與分數公式都是往回位移；兩個數取小寫 `MIN2(a, b)`、一組數的最小寫 `MIN(x)`（＝`AMIN(x)`）。
 - 篩選與檢驗兩個槽的函數名不分大小寫，正規寫法是大寫（11.1、11.6）。篩選的小寫舊名照收：`roll_mean(r, 63)` 這種輸入在前的寫法跟 `ROLL_MEAN(63, r)` 是同一棵樹；整數常數寫在哪一邊都收。篩選舊的 `lag(x, k)`（去掉前 k 格）改名 `SKIP(k, x)`，舊算式自動改寫、身分照改寫後（跟寫 `SKIP` 同一個 `content_hash`）。寫了只有分數公式才有的名字（`WSUM`、`RET`、`CS_PCT`…），回錯說那是分數公式與條件用的名字，有對應的另給這個槽的寫法（`WSUM` → `ROLL_SUM(n, x)`）。
 - 分數公式槽寫了篩選的小寫名字：回錯並給大寫、參數在前的寫法（2.7）。
+
+### 2.9 參數與條件：`params`、`conditions`
+
+一支策略（`backtest` 的請求）裡要讓外面指得到的一段——哪個數字可以改、名單上這一檔符合哪一條、哪一條太嚴——照它是哪一種放進那一塊、給一個名字：**可調的數字放 `params`、成立／不成立的條件放 `conditions`**，算式裡寫 `$名字` 引用。一塊只放一種、每個名字只定義一次；代入後跟直接寫是同一棵樹。
+
+```json
+{
+  "market": "TW",
+  "params": {
+    "vol_lots": 1000,
+    "pe_max": 20,
+    "take": 0.1
+  },
+  "conditions": {
+    "ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))",
+    "liquid": "volume / 1000 > $vol_lots",
+    "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))",
+    "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"
+  },
+  "universe": "$ma_up && $liquid && $gm_up && $pe_ok",
+  "formulas": ["RET(20, close)"],
+  "portfolio": {"exit_when": "pos.ret >= $take"}
+}
+```
+
+（白話：近 5 日均線向上、成交量大於 1,000 張、近兩季毛利率連增、本益比小於 20，賺 10% 出場。成交量 N 張寫 `volume / 1000 > N`；季財報、月營收的「上一期」照期寫 `RWIN_LAG(1, x)`，不用交易日天數猜。）
+
+要試的幾個值也放 `params`：
+
+```json
+{
+  "market": "TW",
+  "params": {"n": [126, 252], "stop": [0.08, 0.1]},
+  "formulas": ["RET_SKIP($n, 21, close)"],
+  "portfolio": {"rebalance_days": 21, "max_positions": 10, "exit_when": "pos.ret <= -$stop"}
+}
+```
+
+規則：
+
+1. **兩塊**：`params`、`conditions` 是請求最上層的鍵，跟 `universe`、`formulas`、`portfolio` 並列。兩塊都可以不寫。
+2. **`params` 只放數字**：一個值（數字＝可調參數），或要試的幾個值（陣列，或 `{"from", "to", "step"}`，9.11）。不放算式、不引用別的名字。
+3. **`conditions` 只放成立／不成立的條件**：值是一段算式（字串，第 2～4 章同一門語言），算出來是真假（最外層是比較、且、或、非）。條件裡只引用 `params`（`$名字`），不引用別的條件——幾條要組起來（且、或、至少幾條成立）寫在 `universe`。條件不讀持股狀態（`pos.*`、`acct.*`、`apx.SCORE`、`apx.IN_TOP`）：持股狀態寫在 `portfolio` 的 `exit_when`、`keep_when` 這幾欄，數字照樣放 `params`。
+4. **中間算出來的數值不另取名字**：直接寫進用到它的地方（例 殖利率 `FN_DY(250, dps, raw.close) > $min_yield` 寫在條件裡、本益比的倒數 `FN_EP(eps, raw.close)` 寫在 `formulas`）。要跨策略重用的數值存成自訂函數（第 12 章）。
+5. **名字**：小寫英文字母開頭，只用小寫英文、數字、底線，最多 32 字；兩塊之間不能同名。用英文字說出它是什麼（數字常用 `min_…`、`max_…`、`…_days`；條件常用 `…_ok`、`…_up`、`above_…`），不用 `c1`、`p2` 這種編號。給客人看的白話不放這裡（放頁面的標籤）。
+6. **誰可以引用誰**：
+
+   | 寫在哪 | 可以用 `$參數` | 可以用 `$條件` |
+   |---|---|---|
+   | `params` | 不行（只放數字） | 不行 |
+   | `conditions` | 可以 | 不行（組合寫在 `universe`） |
+   | `universe`、`formulas`、`portfolio` 每一欄 | 可以 | 可以 |
+
+7. **代入只做一處**：讀請求時代完，選股範圍、分數公式、投組、篩選看到的都是代好的字。條件代入時整段加括號：`$a || $b && $c` 照括號後的意思，不會被優先順序吃掉。
+8. **身分**：用 `params`／`conditions` 寫跟直接寫同一條算式，算出來逐位元相同；結果庫身分照代入後的字算，代入時每條條件整段加括號，所以直接寫時括號寫法一樣（例 `(close > ROLL_MEAN(60, close)) && (…)`）才是同一個結果庫，不加括號的會另開一個庫、數字相同。名字本身、寫在哪一塊都不進身分。
+9. **選股範圍裡的參數只收一個值**：一個結果庫綁一個選股範圍（8.1）。選股範圍用到要試幾個值的參數回 `APX_UNSUPPORTED`，改法：一次一個值，各跑一次。
+10. **寫了就要用到**：沒用到的名字回 `E_NAME_UNUSED`。
+11. **`portfolio.grid` 是 `params` 的舊位置**：照收，讀進同一張名字表；同一個名字兩邊都寫回 `E_NAME_TWICE`。9.11a 的 `pl`、`reb`、`n`、`wk` 照舊只在那幾個位置有基本格的意思。
+12. **自訂函數**定義檔裡的 `params` 是那個函數自己的參數表（第 12 章），跟策略的 `params` 各管各的；定義式裡的 `$參數` 看不到策略的 `params`。
+
+不寫兩塊的請求，回覆一個字都不多。
+
+#### 2.9.1 排計畫回什麼
+
+`effective.params`、`effective.conditions`：每個名字一列，照名字在策略裡第一次出現的位置排（`universe` → `formulas` → `portfolio` 各欄；條件裡用到的參數算在那條條件出現的位置）：
+
+```json
+"params": [
+  {"name": "vol_lots", "value": 1000, "unit": "QTY", "where": ["universe"]},
+  {"name": "pe_max",   "value": 20,   "unit": "RATIO", "where": ["universe"]},
+  {"name": "take",     "value": 0.1,  "unit": "RATIO", "where": ["portfolio.exit_when"]}
+],
+"conditions": [
+  {"name": "ma_up",  "where": ["universe"]},
+  {"name": "liquid", "where": ["universe"]},
+  {"name": "gm_up",  "where": ["universe"]},
+  {"name": "pe_ok",  "where": ["universe"]}
+]
+```
+
+- `value`：一個值是數字；要試的幾個值是陣列（`{from, to, step}` 展開成陣列）。
+- `unit`：參數在被用到的地方推出來的單位，跟直接寫那個常數同一個判法（3.3）；推不出來就不給。
+- `where`：代入後落在哪幾欄。
+
+`effective.universe_stats` 多兩樣（只有寫了 `conditions` 才給）：
+
+- `zero_days`：回測期間選股範圍一檔都沒有的天數。
+- `by_name`：`conditions` 的每一條一列（照上面的順序）：
+
+```json
+{"name": "gm_up", "avg": 41.2, "zero_days": 12, "last": 38,
+ "without": {"avg": 63.5, "zero_days": 0, "last": 55}}
+```
+
+  - `avg`／`zero_days`／`last`：在預設外框（8.2）裡，這條條件單獨成立的每日平均檔數、0 檔天數、最後一天檔數。
+  - `without`：只給用在 `universe` 的條件：把這一條當成成立、整條選股範圍重算的同三個數。選股範圍太嚴時，`without.zero_days` 掉最多的那一條就是卡最緊的，放寬它用到的 `params` 門檻。
+- 只試算選股範圍：`backtest help="universe"` 收同樣的 `params`、`conditions`，回同一份 `by_name`，不跑回測。
+
+#### 2.9.2 報告的今日名單：每檔符合哪幾條
+
+策略寫了 `conditions` 時，報告多兩樣：
+
+```json
+"latest": {"date": "2026-12-15", "n_enter": 2, "n_exit": 1,
+           "conds": ["ma_up", "liquid", "gm_up", "pe_ok"]},
+"latest_picks": [
+  {"symbol": "2330", "name": "台積電", "new": true,
+   "cond": {"ma_up": true, "liquid": true, "gm_up": true, "pe_ok": true}}
+]
+```
+
+- `latest.conds`：`conditions` 的名字，照 `effective.conditions` 的順序。用到要試幾個值的參數的條件不列（每組代入的值不同）。
+- `cond`：每條條件在 `latest.date` 那天、這一檔的值：`true`、`false`、`null`（那一格算式無效）。
+- 選股範圍是幾條「且」接起來時，名單上每檔都是全部 `true`；寫成「或」、或「至少幾條成立」時每檔才不同。「至少幾條成立」是每條成立記 1、加起來比門檻（條件是成立／不成立，不能直接相加）：
+
+```json
+{
+  "params": {"vol_lots": 1000},
+  "conditions": {
+    "ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))",
+    "above_ma60": "close > ROLL_MEAN(60, close)",
+    "liquid": "volume / 1000 > $vol_lots"
+  },
+  "universe": "($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) >= 2"
+}
+```
+
+#### 2.9.3 給客人看的代碼：`effective.source`
+
+排計畫回的 `effective.source` 是這支策略排成固定順序與排版的全文（字串）。畫面上給客人看的 VQL 代碼就原樣顯示它，不另排、不轉成別種寫法；客人可以直接改，改完原樣送回 `backtest`；沒改就是同一棵樹、同一筆結果。
+
+順序：
+
+1. `market`
+2. `params`：最上面一塊，一個名字一行；先一個值的、再幾個值的，各照第一次出現的位置。`portfolio.grid` 的名字搬進來（正規的位置只有 `params`）。
+3. `conditions`：一條一行，照第一次出現的位置。
+4. `universe`
+5. `formulas`
+6. `portfolio`：各欄照第 9 章的順序。
+
+只排策略自己寫的；系統補上的預設外框（普通股、美股兩項下限）不放進來，那些照舊在 `effective.universe`。排版：兩格縮排、一個名字一行、一段算式不折行。最上面那支策略排出來就是同一份（`params`、`conditions` 照第一次出現的位置）。
+
+- 代碼最上面的 `params` 就是可調參數：畫面上的參數欄＝`effective.params` 裡 `value` 是一個數字的那幾個（單位用它的 `unit`）。
+- 改參數＝同一份請求只換 `params` 裡那個數字重送；回來的新 `effective.source` 就是新的代碼。參數欄、代碼、引擎讀的是同一份。
+
+#### 2.9.4 寫錯怎麼回
+
+頂層 `APX_INVALID_ARGUMENT`，`details.code` 是下面的碼；每一條附改法（14.2），另帶 `at`（哪一塊、哪個名字或哪一欄：`params.max_pe`、`conditions.pe_ok`、`universe`、`formulas[0]`、`portfolio.exit_when`）與 `pos`（在那一段算式字串裡第幾個字，從 0 算；整段的錯不給）。
+
+```json
+{"code": "E_COND_VALUE", "at": "conditions.pe_ok", "pos": 17,
+ "message": "conditions.pe_ok 算出來是數值（單位 RATIO），不是成立／不成立",
+ "fix": "加上比較變成條件（例 … > $min_yield），或直接寫進用到它的地方（例 formulas）"}
+```
+
+| 代碼 | 什麼時候 | 怎麼改 |
+|---|---|---|
+| `E_NAME_UNKNOWN` | 用了 `$名字`，`params` 與 `conditions`（與 `portfolio.grid`）都沒有這個名字；回應附最接近的三個名字 | 數字在 `params` 定義、條件在 `conditions` 定義，或改成已有的名字 |
+| `E_NAME_FORM` | 名字長相不對（大寫、中文、數字開頭、超過 32 字） | 換成說出它是什麼的英文名字（例 `ma_days`、`min_yield`、`pe_ok`）；白話放頁面的標籤 |
+| `E_NAME_TWICE` | 同一個名字寫了兩次（`params` 與 `conditions`，或其中一塊與 `portfolio.grid`） | 其中一個換名字（數字常用 `min_`／`max_`／`_days`，條件常用 `_ok`／`_up`）；`grid` 那個搬進 `params` |
+| `E_NAME_UNUSED` | 寫了沒用到（回應另帶 `names`） | 刪掉，或寫進要用的那一欄 |
+| `E_PARAM_VALUE` | `params` 的值不是一個數字或要試的幾個值（例 寫成一段算式）；`params` 不是物件 | 成立／不成立的條件搬到 `conditions`；中間算出來的數值直接寫進用到它的地方 |
+| `E_COND_VALUE` | `conditions` 的值不是一條條件：①是數字 ②算出來是數值 ③引用了別的條件 ④讀持股狀態；值不是字串；`conditions` 不是物件 | ①搬到 `params` ②加上比較（例 `… > $min_yield`），或直接寫進用到它的地方 ③組合寫在 `universe`（例 `$a && $b`）④寫進 `portfolio.exit_when` 或 `keep_when`，數字放 `params`（例 `pos.ret >= $take_profit`） |
+| `APX_UNSUPPORTED` | 選股範圍用到要試幾個值的參數 | 一次一個值，各跑一次 |
+
+代入後編不過：照原本那條錯誤回，每一筆另帶 `at`、`pos`，指回原文那一段的第幾字。
 
 ---
 
@@ -464,7 +631,7 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `VALID(x)` | 原 | — | 任何（含 CODE）→ BOOL | 永遠有效 | x 有效 → 1，否則 0 | `MASK(WSUM(250, VALID(close)) >= 250, RET(60, close))` |
 | `FILL(x, c)` | 原 | — | (X, X) 同單位（含 BOOL，不含 CODE）→ 同 | x、c 都無效才無效 | x 有效用 x，否則用 c | `ADD(FILL(foreign_net, 0:QTY), FILL(trust_net, 0:QTY))` |
 | `MASK(c, x)` | 原 | — | (BOOL, 任何非 CODE) → x 的單位 | c 無效或為假 → 無效 | c 為真才有 x | `MASK(VOL_RATIO(20, volume) >= 3, RET(1, close))` |
-| `x in {v, …}`（`IN_SET`） | 原 | — | 任何（含 CODE）→ BOOL | x 無效 → 無效 | x 等於集合裡任一個值 | `MONTH() in {3, 5, 8, 11} ? CS_PCT(FN_EGROW(252, eps)) : CS_PCT(RET(60, close))` |
+| `x in {v, …}`（`IN_SET`） | 原 | — | 任何（含 CODE）→ BOOL | x 無效 → 無效 | x 等於集合裡任一個值 | `MONTH() in {3, 5, 8, 11} ? CS_PCT(RWIN_PCT(4, eps)) : CS_PCT(RET(60, close))` |
 
 `IN_SET` 這個名字不能當函數寫，一律寫 `x in {…}`。
 
@@ -501,7 +668,7 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `WACORR(N, k, x)` | 原 | N 3..252；1 ≤ k ≤ N−2 | X → RATIO | 同 `WSKEW` | 近 N 日 x 本身的落後 k 期自相關（樣本 ACF） | `WACORR(60, 1, volume)` |
 | `SLOPE(N, x)` | 原 | N 2..252 | X → 同 | 暖機 N−1 | 近 N 日對時間的線性回歸斜率（每日） | `RATIO(SLOPE(60, close), close)` |
 | `R2(N, x)` | 原 | N 3..252 | X → RATIO 0..1 | 暖機 N−1 | 同一條回歸的 R² | `R2(60, close)` |
-| `WREG(N, mode, y, x)` | 原 | N 3..1,260；mode 0 斜率、1 截距、2 今天的殘差、3 R²、4 斜率 t 值 | (X, X) 同單位 → mode 0、3、4 是 RATIO，1、2 同 y | 暖機 N−1；視窗內任一格無效、x 沒有變化 → 無效 | y 對 x 近 N 日的一元迴歸（最小平方；精確和，只取整一次）；寫法用名字 `REG_SLOPE`…`REG_T`（5.2） | `REG_SLOPE(120, RET(1, close), RET(1, mkt.idx))` |
+| `REG_SLOPE`、`REG_INTERCEPT`、`REG_RESID`、`REG_R2`、`REG_T`（`(N, y, x)`） | 原 | N 3..1,260 | (X, X) 同單位 → 斜率、R²、t 值是 RATIO，截距、殘差同 y | 暖機 N−1；視窗內任一格無效、x 沒有變化 → 無效 | y 對 x 近 N 日的一元迴歸（最小平方；精確和，只取整一次）的五個讀數，一個讀數一個名字（下表） | `REG_SLOPE(120, RET(1, close), RET(1, mkt.idx))` |
 | `INV_VOL_KEY(N, x)` | 原 | N 2..1,260 | RATIO → COUNT（16,384..1,073,741,824） | 暖機 N−1；視窗內有效的格不到一半 → 無效 | x 近 N 日波動的倒數，當權重鍵（越穩越大）：視窗內有效的 k 格平方和 Q，vol ＝ ⌊√⌊Q ÷ k⌋ ÷ 10⌋（10 萬分之一，夾在 1..65,535），值 ＝ ⌊2³⁰ ÷ vol⌋。`weighting="inv_vol"` 就是權重鍵 `INV_VOL_KEY(20, RET(1, close))` | `apx.SHARE(apx.PICK(10, false), INV_VOL_KEY(60, RET(1, close)))` |
 | `MAXDD(N, x)` | 原 | N 2..252 | X → RATIO | 暖機 N−1 | 近 N 日最大回撤（正數；舊定義） | `NEG(MAXDD(250, close))` |
 | `DIST_HIGH(N, x)` | 保 | N 2..1,260 | X → RATIO（≤ 0） | 暖機 N−1 | x[t] ÷ 近 N 日最高 − 1 | `DIST_HIGH(250, close)` |
@@ -518,30 +685,30 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | 簽名 | 層 | 參數 | 單位 | 無效與暖機 | 意思 | 例子 |
 |---|---|---|---|---|---|---|
 | `SCANSUM(r, x)` | 原 | — | (BOOL, X) → 同 x | 第一次 r 為真之前無效；r 或 x 無效 → 當天無效、斷到下一次 r 為真 | r 為真那天從 x 重新起算，之後逐日累加 x | `SCANSUM(foreign_net <= 0, MUL(foreign_net > 0, 1:COUNT))` |
-| `SCANMAX(r, x)` | 原 | — | (BOOL, X) → 同 x | 同 `SCANSUM` | 上次 r 為真以來（含當天）x 的最大值 | `RATIO(close, SCANMAX(EV_CHANGE(revenue_m) && revenue_m >= ROLL_MAX(250, revenue_m), close))` |
+| `SCANMAX(r, x)` | 原 | — | (BOOL, X) → 同 x | 同 `SCANSUM` | 上次 r 為真以來（含當天）x 的最大值 | `RATIO(close, SCANMAX(EV_CHANGE(revenue_m) && revenue_m >= RWIN_MAX(12, revenue_m), close))` |
 | `SCANMIN(r, x)` | 原 | — | (BOOL, X) → 同 x | 同 `SCANSUM` | 上次 r 為真以來（含當天）x 的最小值 | `RATIO(close, SCANMIN(EV_CHANGE(revenue_m), close))` |
 | `SCANSTD(r, x)` | 原 | — | (BOOL, X) → 同 x | 同 `SCANSUM`；r 為真那天只有一筆 → 無效 | 上次 r 為真以來（含當天）x 的母體標準差；精確式只取整一次，和再大也不會無效 | `NEG(SCANSTD(close > ROLL_MAX(60, LAG(1, close)), RET(1, close)))` |
 | `LATCH(r, x)` | 原 | — | (BOOL, X) → 同 x | 第一次取樣前無效；取樣那天 x 無效 → 沿用到下次取樣前都無效 | r 為真那天記下 x，之後沿用 | `MASK(LAG(5, EV_CHANGE(revenue)), RATIO(close, LATCH(EV_CHANGE(revenue), LAG(1, close))))` |
 | `SMOOTH(K, a, x)` | 原 | K 0..756 | (RATIO, X) → 同 x | x 無效 → 無效並重新起算；起點後 K 步內無效；暖機 K | 指數平滑 y ← y + ⌊a·(x − y)⌋，起點 y = x | `RATIO(close, SMOOTH(60, 0.1:RATIO, close))` |
-| `RWIN(k, mode, x)` | 原 | k 1..12；mode 0 第 k 期前的值／1 近 k 期和／2 平均／3 最小／4 最大／5 標準差／7 與第 k 期前的差；分位數、名次寫名字 `RWIN_QUANT`、`RWIN_RANK`（見下） | X → 同（名次 → COUNT） | 期數不夠 → 無效 | 依公布次序的視窗：一「期」＝一次值變（季報一季、月營收一個月） | `RATIO(RWIN(4, 1, fund.div_paid), fund.mktcap)` |
+| `RWIN_LAG`、`RWIN_SUM`、`RWIN_MEAN`、`RWIN_MIN`、`RWIN_MAX`、`RWIN_STD`、`RWIN_DIFF`（`(k, x)`）；`RWIN_QUANT(k, q, x)`、`RWIN_RANK(k, x)` | 原 | k 1..12（`RWIN_RANK` 2..12） | X → 同（`RWIN_RANK` → COUNT） | 期數不夠 → 無效 | 依公布次序的視窗：一「期」＝一次值變（季報一季、月營收一個月）；每一種收法一個名字：第 k 期前的值、近 k 期的和、平均、最小、最大、標準差、目前減第 k 期前的；分位數、名次（見下） | `RATIO(RWIN_SUM(4, fund.div_paid), fund.mktcap)` |
 | `RWIN_PCT(k, x)` | 原 | k 1..12 | X → RATIO | 第 k 期前的值 = 0 → 無效 | (本期 − 第 k 期前) ÷ \|第 k 期前\|；月營收年增 k = 12 | `RWIN_PCT(12, revenue_m)` |
-| `EWIN(k, mode, b, x)` | 原 | k 1..20；mode 同 `RWIN`；分位數、名次寫名字 `EWIN_QUANT`、`EWIN_RANK` | (BOOL, X) → 同 x（名次 → COUNT） | 期數不夠、當天 x 或 b 無效 → 無效 | 依事件次序的視窗：一「期」＝ b 為真（且 x 有效）的一天；`RWIN(k, m, x)` ＝ `EWIN(k, m, EV_CHANGE(x), x)` | `EWIN(4, 2, EV_CHANGE(revenue_m), RET(1, close))`（最近 4 次月營收公布當天的平均漲跌） |
+| `EWIN_LAG`、`EWIN_SUM`、`EWIN_MEAN`、`EWIN_MIN`、`EWIN_MAX`、`EWIN_STD`、`EWIN_DIFF`（`(k, b, x)`）；`EWIN_QUANT(k, q, b, x)`、`EWIN_RANK(k, b, x)` | 原 | k 1..20（`EWIN_RANK` 2..20） | (BOOL, X) → 同 x（`EWIN_RANK` → COUNT） | 期數不夠、當天 x 或 b 無效 → 無效 | 依事件次序的視窗：一「期」＝ b 為真（且 x 有效）的一天；收法跟 `RWIN_` 同一套名字；`RWIN_SUM(k, x)` ＝ `EWIN_SUM(k, EV_CHANGE(x), x)`（其餘同理） | `EWIN_MEAN(4, EV_CHANGE(revenue_m), RET(1, close))`（最近 4 次月營收公布當天的平均漲跌） |
 
 - 重置類的常見組合：連續天數 `SCANSUM(不成立, MUL(成立, 1:COUNT))`；事件以來最高 `SCANMAX(事件, x)`；進場以來的波動 `SCANSTD(進場, RET(1, close))`；事件當天的值 `LATCH(事件, x)`。
-- `RWIN` 的暖機以「期」計，換不成固定天數；面板前段期數不夠的格無效。
-- 近四季合計（TTM）＝`RWIN(4, 1, x)`；去年同月＝`RWIN(12, 0, revenue_m)`；上一季＝`RWIN(1, 0, x)`；比上一期的變化＝`RWIN(1, 7, x)`。
-- 「期」不是值變、而是某個條件成立的日子，用 `EWIN`：最近 3 次爆量那天的收盤平均 `EWIN(3, 2, volume > 2 * ROLL_MEAN(20, volume), close)`；條件 c 最近一次成立那天的收盤是 `LATCH(c, close)`，再前一次是 `EWIN(1, 0, c, close)`。
-- 例：最近 4 次季報公布當天的平均反應＝`EWIN(4, 2, EV_CHANGE(revenue), RET(1, close))`——`EV_CHANGE(revenue)` 是季報公布日（季營收換值那天），每次公布當天的 1 日報酬算一期，取最近 4 期平均；公布不滿 4 次的股票無效。改成 `EWIN(4, 3, …)` 是 4 次裡最差的一次，`EWIN(1, 0, …)` 是上一次的反應。
+- `RWIN_…`、`EWIN_…` 的暖機以「期」計，換不成固定天數；面板前段期數不夠的格無效。
+- 近四季合計（TTM）＝`RWIN_SUM(4, x)`；去年同月＝`RWIN_LAG(12, revenue_m)`；上一季＝`RWIN_LAG(1, x)`；比上一期的變化＝`RWIN_DIFF(1, x)`。
+- 「期」不是值變、而是某個條件成立的日子，用 `EWIN_…`：最近 3 次爆量那天的收盤平均 `EWIN_MEAN(3, volume > 2 * ROLL_MEAN(20, volume), close)`；條件 c 最近一次成立那天的收盤是 `LATCH(c, close)`，再前一次是 `EWIN_LAG(1, c, close)`。
+- 例：最近 4 次季報公布當天的平均反應＝`EWIN_MEAN(4, EV_CHANGE(revenue), RET(1, close))`——`EV_CHANGE(revenue)` 是季報公布日（季營收換值那天），每次公布當天的 1 日報酬算一期，取最近 4 期平均；公布不滿 4 次的股票無效。改成 `EWIN_MIN(4, …)` 是 4 次裡最差的一次，`EWIN_LAG(1, …)` 是上一次的反應。
 - 最近 k 期的中位數（分位數）與名次：`RWIN_QUANT(k, q, x)`＝最近 k 期公布值由小到大第 ⌊q·(k−1)/100⌋ 個（q 0..100，50＝中位數；取法同 `WQUANT`、`GQUANT`），例：每股盈餘高於最近 8 季的中位數 `eps > RWIN_QUANT(8, 50, eps)`。`RWIN_RANK(k, x)`＝目前這一期在最近 k 期裡的名次＝2 ×（比它小的期數）＋（跟它相等的期數，含自己）− 1（個數 COUNT，數法同 `WRANK`；k 2..12；k 期都不同時最低 0、最高 2k − 2），例：季營收是最近 12 季最高 `RWIN_RANK(12, revenue) >= 22`；要 0～1 的比例自己除：`RATIO(RWIN_RANK(12, revenue), 22:COUNT)`。期是「條件成立的日子」時用 `EWIN_QUANT(k, q, b, x)`、`EWIN_RANK(k, b, x)`（k 到 20）。不到 k 期、當天 x（或 b）無效 → 無效。定義式在第 5.2 節。
-- 兩條序列的迴歸用下表五個名字，都寫 `(N, y, x)`：y 對 x，y、x 同單位（報酬對報酬、價對價；對時間的斜率用 `SLOPE`）。它們是保留函數（5.2），展開成同一個原子 `WREG(N, mode, y, x)`，名字決定讀哪一個輸出（mode）：
+- 兩條序列的迴歸用下表五個名字，都寫 `(N, y, x)`：y 對 x，y、x 同單位（報酬對報酬、價對價；對時間的斜率用 `SLOPE`）。五個是同一條迴歸的不同讀數，名字決定讀哪一個：
 
-  | 名字 | mode | 輸出 | 單位 | 意思 |
-  |---|---|---|---|---|
-  | `REG_SLOPE` | 0 | 斜率 | RATIO | x 動 1、y 平均動多少（對大盤報酬就是敏感度） |
-  | `REG_INTERCEPT` | 1 | 截距 | 同 y | x 為 0 時 y 的平均 |
-  | `REG_RESID` | 2 | 今天的殘差 | 同 y | 今天的 y 減掉迴歸線在今天 x 的值（對大盤報酬就是扣掉大盤之後多出來的） |
-  | `REG_R2` | 3 | R² | RATIO 0..1 | 迴歸線解釋了多少 y 的變化 |
-  | `REG_T` | 4 | 斜率的 t 值 | RATIO | 斜率除以它的標準誤；絕對值大＝斜率顯著 |
+  | 名字 | 輸出 | 單位 | 意思 |
+  |---|---|---|---|
+  | `REG_SLOPE` | 斜率 | RATIO | x 動 1、y 平均動多少（對大盤報酬就是敏感度） |
+  | `REG_INTERCEPT` | 截距 | 同 y | x 為 0 時 y 的平均 |
+  | `REG_RESID` | 今天的殘差 | 同 y | 今天的 y 減掉迴歸線在今天 x 的值（對大盤報酬就是扣掉大盤之後多出來的） |
+  | `REG_R2` | R² | RATIO 0..1 | 迴歸線解釋了多少 y 的變化 |
+  | `REG_T` | 斜率的 t 值 | RATIO | 斜率除以它的標準誤；絕對值大＝斜率顯著 |
 
 ### 4.7 跨檔（同一天、選股範圍內）
 
@@ -553,7 +720,6 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `CS_QCUT(N, x)` | 保 | N 2..100 | X → COUNT 0..N−1 | | 把 `CS_PCT` 切成 N 桶，回桶號 | `GRANK(CS_QCUT(5, fund.mktcap), RET(20, close))` |
 | `CS_RANK_CHG(N, x)` | 保 | N 1..250 | X → RATIO | 暖機 N | 今天的 `CS_PCT` − N 日前的 `CS_PCT` | `CS_RANK_CHG(20, RET(60, close))` |
 | `CS_RANK_MEAN(N, x)` | 保 | N 2..250 | X → RATIO | 今天要有效、近 N 日有效日 ≥ ⌈N/2⌉；暖機 N−1 | 近 N 日 `CS_PCT` 的平均 | `CS_RANK_MEAN(20, RET(5, close))` |
-| `CS_RANKMIX(L, flags, a, b)` | 保 | L 0..4；flags 0..3（1 取反 a、2 取反 b、3 兩邊都取反） | (X, Y) 任意數值 → RATIO 0..2 | 兩邊都要是成員；成員少於 2 檔 → 無效 | a、b 各在群 L 內排百分位再相加（等權兩因子） | `CS_RANKMIX(0, 2, FN_EP(eps, close), RVOL(60, close))` |
 | `CS_REL_RET(N, L, x)` | 保 | N 1..252；L 0..4 | X → RATIO | 暖機 N | N 日報酬 − 同群報酬均值 | `CS_REL_RET(20, 1, close)` |
 | `CS_NEUTRAL_IND(L, x, w)` | 保 | L 1..4 | (X, 任意數值) → 同 x | w > 0 才算進均值；自己 x 有效就有值（自己 w ≤ 0 也有）；x − 均值超出 i64 → 無效 | x − 同群成員的 w 加權均值＝`SUB(x, GWMEAN(L, w, x))`，逐位元相同（第 5.1 節） | `CS_NEUTRAL_IND(1, RET(20, close), fund.mktcap)` |
 | `CS_NEUTRAL_SIZE(x, z)` | 保 | — | (X, 任意數值) → 同 x | | x 對 [1, z] 在範圍內的回歸殘差（＝`GRESID(0, x, z)`，全市場一群） | `CS_NEUTRAL_SIZE(RET(20, close), LOG(fund.mktcap))` |
@@ -635,9 +801,9 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 
 | 簽名 | 層 | 參數 | 單位 | 無效與暖機 | 意思 | 例子 |
 |---|---|---|---|---|---|---|
-| `FN_YOY(N, x)` | 保 | N 1..1,260 | X → RATIO | 任一 ≤ 0 → 無效；暖機 N | ln(x[t] ÷ x[t−N])：對數成長（0.1 約 10%） | `FN_YOY(252, revenue_m)` |
-| `FN_EGROW(N, x)` | 保 | N 1..252 | X → RATIO | 基期 0 → 無效；暖機 N | (x[t] − x[t−N]) ÷ \|x[t−N]\|：基期為負也算得出來 | `CS_PCT(FN_EGROW(252, eps))` |
-| `FN_GM_CHG(N, a, b)` | 保 | N 1..252 | (X, X) 同單位 → RATIO（毛利、營收是 AMOUNT） | b ≤ 0 → 無效；暖機 N | a＝毛利、b＝營收：毛利率 − N 日前的毛利率 | `FN_GM_CHG(252, fund.gross, revenue)` |
+| `FN_YOY(N, x)` | 保 | N 1..1,260 | X → RATIO | 任一 ≤ 0 → 無效；暖機 N | ln(x[t] ÷ x[t−N])：對數成長（0.1 約 10%）；N 是交易日，季、月資料照期寫（見例子，第 4.6 節） | `RWIN_PCT(12, revenue_m)` |
+| `FN_EGROW(N, x)` | 保 | N 1..252 | X → RATIO | 基期 0 → 無效；暖機 N | (x[t] − x[t−N]) ÷ \|x[t−N]\|：基期為負也算得出來；N 是交易日，季、月資料照期寫（見例子，第 4.6 節） | `CS_PCT(RWIN_PCT(4, eps))` |
+| `FN_GM_CHG(N, a, b)` | 保 | N 1..252 | (X, X) 同單位 → RATIO（毛利、營收是 AMOUNT） | b ≤ 0 → 無效；暖機 N | a＝毛利、b＝營收：毛利率 − N 日前的毛利率；N 是交易日，季、月資料照期寫（見例子，第 4.6 節） | `RWIN_DIFF(4, RATIO(fund.gross, revenue))` |
 | `FN_DY(N, a, b)` | 保 | N 1..252 | (PRICE, PRICE) → RATIO | b ≤ 0 → 無效；a 要是只在除息日有值的每股股利欄；暖機 N−1 | 近 N 日股利和 ÷ 價＝殖利率 | `FN_DY(250, dps, raw.close)` |
 
 每股值與總額是不同的量：`FN_EP`、`FN_BP`、`FN_DY` 照除法推、要推出比值，所以第一個輸入要跟價同一種量（每股值 `eps`、`dps`、`FN_PS(…)`）；總額 ÷ 價是股數、不是比值，會被擋。總額要比市值寫 `RATIO(總額, fund.mktcap)`。
@@ -797,11 +963,6 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `CS_RANK_CHG(N, x)` | `SUB(CS_PCT(x), LAG(N, CS_PCT(x)))` | |
 | `CS_QCUT(N, x)` | `MIN2(MUL(CS_PCT(x), N:COUNT), N-1:COUNT)` | |
 | `CS_WINZ(k, x)` | `MAX2(MIN2(CS_Z(x), k/10:RATIO), -k/10:RATIO)` | |
-| `CS_RANKMIX(0, 0, a, b)` | `ADD(CS_PCT(a), CS_PCT(b))` | |
-| `CS_RANKMIX(0, 1, a, b)` | `ADD(SUB(1:RATIO, CS_PCT(a)), CS_PCT(b))` | |
-| `CS_RANKMIX(0, 2, a, b)` | `ADD(CS_PCT(a), SUB(1:RATIO, CS_PCT(b)))` | |
-| `CS_RANKMIX(0, 3, a, b)` | `ADD(SUB(1:RATIO, CS_PCT(a)), SUB(1:RATIO, CS_PCT(b)))` | |
-| `CS_RANKMIX(L, flags, a, b)` | 同上四式，`CS_PCT` 換成 `CS_PEER_RANK(L, …)` | L 1..4 |
 | `RET(N, x)` | `MASK(GT(LAG(N, x), 0), RATIO(SUB(x, LAG(N, x)), LAG(N, x)))` | |
 | `RET_SKIP(N, M, x)` | `MASK(GT(LAG(N, x), 0), RATIO(SUB(LAG(M, x), LAG(N, x)), LAG(N, x)))` | |
 | `DIST_HIGH(N, x)` | `MASK(GT(ROLL_MAX(N, x), 0), RATIO(SUB(x, ROLL_MAX(N, x)), ROLL_MAX(N, x)))` | |
@@ -852,11 +1013,12 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `AT_MONTH_START(x)` | `LATCH(MDAY() < LAG(1, MDAY()), x)` | 同 x | x 在當月第一個交易日的值，整個月沿用（那天 x 無效＝整個月無效） | `RATIO(AT_MONTH_START(LAG(1, close)), AT_MONTH_START(LAG(1, AT_MONTH_START(LAG(1, close))))) - 1` |
 | `LISTED_DAYS()` | `SCANSUM(DAY_INDEX() < 1, MUL(VALID(close), 1:COUNT))` | COUNT | 有收盤價以來的交易日數：面板第一天起累計、含當天；停牌那天不加、復牌不重置 | `SCANMAX(LISTED_DAYS() == 1 && VALID(close), FILL(close, 0:PRICE))` |
 | `MIN_PRICE(p)` | `raw.close >= p` | BOOL | 當天未還原收盤價（交易所原始價、當地幣別）≥ p，p 可帶小數；收盤無效那天＝不成立。美股選股範圍沒寫它時預設補 `MIN_PRICE(5)`（8.2）；要含仙股寫 `MIN_PRICE(0)`。面板要有 `raw.close` | `MIN_PRICE(10) && ROLL_MEAN(20, volume) > 200000` |
+| `MIN_TURNOVER(p)` | `p == 0 || ROLL_MEAN(20, px.turnover) >= p` | BOOL | 近 20 個交易日平均成交金額（當地幣別）≥ p。p＝0＝不設下限（每一格都成立，上市不到 20 個交易日的也含）；p>0 時視窗沒滿 20 天或裡面有無效格＝還算不出平均、無效，不在範圍（取反也不成立）。美股選股範圍沒寫它時預設補 `MIN_TURNOVER(1000000)`（8.2），所以美股預設不含上市不到 20 個交易日的股票；要含冷門股與新上市的寫 `MIN_TURNOVER(0)`。20 天固定，要別的天數直接寫原子（`ROLL_MEAN(60, px.turnover) >= 5000000`）。面板要算得出 `px.turnover` | `MIN_TURNOVER(5000000) && MIN_PRICE(10)` |
 | `LISTED_TDAYS()` | `SUB(cal.tday_idx, list.tday_idx)` | COUNT | 上市（櫃）以來的交易日數：從真的上市日算、含停牌日；上市那天＝0；2000-01-04 以前上市的從 2000-01-04 算；上市前無效。面板要有 `cal.tday_idx`、`list.tday_idx` 兩欄 | `MASK(LISTED_TDAYS() >= 500, RET(60, close))` |
 | `MKT_MEAN(x)` | `RATIO(GSUM_ALL(0, x), GCOUNT_ALL(0, x))` | 同 x | x 的全市場等權均值（往下取整），每檔同值。成員＝當天 x 有效的每一檔，不看選股範圍、不篩普通股；沒有一檔有效 → 無效 | `RET(20, close) - MKT_MEAN(RET(20, close))` |
-| `EW_INDEX(p)` | `EXP(SCANSUM(DAY_INDEX() < 1, FILL(LOG(1 + MKT_MEAN(MASK(common == 1, RATIO(p, LAG(1, p)) - 1))), 0)))` | RATIO | 等權大盤：市場預設選股範圍（8.2：台股普通股；美股普通股且前一天收盤 5 美元以上，定義式的 `common == 1` 換成 `common == 1 && LAG(1, (apx.MIN_PRICE(5)))`）每天等權再平衡，面板第一天＝1，每檔同值；當天或前一天 p 無效的檔不進當天均值；p 寫 `close`。面板判斷不了普通股 → 錯誤 | `EW_INDEX(close) > ROLL_MEAN(250, EW_INDEX(close)) ? CS_PCT(RET(60, close)) : CS_PCT(NEG(RET(60, close)))` |
+| `EW_INDEX(p)` | `EXP(SCANSUM(DAY_INDEX() < 1, FILL(MASK(MONTH_START(), LOG(LAG(1, MKT_MEAN(MASK(common == 1 && VALID(AT_MONTH_START(LAG(1, p))), LATCH(VALID(p) || MONTH_START(), FILL(RATIO(p, AT_MONTH_START(LAG(1, p))), 1:RATIO))))))), 0))) * MKT_MEAN(MASK(common == 1 && VALID(AT_MONTH_START(LAG(1, p))), LATCH(VALID(p) || MONTH_START(), FILL(RATIO(p, AT_MONTH_START(LAG(1, p))), 1:RATIO))))` | RATIO | 等權大盤：市場預設選股範圍（8.2：台股普通股；美股普通股且上個月最後一個交易日收盤 5 美元以上、近 20 天平均成交金額 100 萬美元以上，定義式裡兩處 `common == 1` 都換成 `common == 1 && LATCH(MONTH_START(), LAG(1, MUL((apx.MIN_PRICE(5) && apx.MIN_TURNOVER(1000000)), 1:COUNT))) > 0:COUNT`）的等權組合，每個月第一個交易日回到等權、月內每檔買進持有（權重照漲跌漂移），每檔同值；成員與基準價定在上個月最後一個交易日收盤，那天 p 無效的檔這個月不進、月中才有價的下個月才進；月中 p 無效（停牌、下市）的檔停在最後一個有效價到月底；面板第一個月初之前無效；只拿來跟自己比（均線、高點回落）；p 寫 `close`。面板判斷不了普通股 → 錯誤 | `EW_INDEX(close) > ROLL_MEAN(250, EW_INDEX(close)) ? CS_PCT(RET(60, close)) : CS_PCT(NEG(RET(60, close)))` |
 | `STREAK(b)` | `SCANSUM(NOT(b), MUL(b, 1:COUNT))` | COUNT | b 連續為真的天數（今天為假＝0）；b 無效那天無效，之後要等到 b 為假才重新起算；序列開頭到第一次 b 為假之前無效 | `STREAK(foreign_net > 0) >= 3` |
-| `SINCE(b)` | `SCANSUM(b, 1:DAYS) - 1:DAYS` | DAYS | 距上次 b 為真的交易日數（為真那天＝0）；b 無效那天無效，之後要等到 b 再為真；第一次為真之前無效 | `SINCE(EV_CHANGE(revenue_m) && revenue_m >= ROLL_MAX(250, revenue_m)) <= 20` |
+| `SINCE(b)` | `SCANSUM(b, 1:DAYS) - 1:DAYS` | DAYS | 距上次 b 為真的交易日數（為真那天＝0）；b 無效那天無效，之後要等到 b 再為真；第一次為真之前無效 | `SINCE(EV_CHANGE(revenue_m) && revenue_m >= RWIN_MAX(12, revenue_m)) <= 20` |
 | `SCANMEAN(r, x)` | `RATIO(SCANSUM(r, x), SCANSUM(r, 1:COUNT))`；x 是 COUNT：x 先換 `RATIO(x, 1:COUNT)`；x 是 BOOL：x 先換 `MUL(x, 1:RATIO)` | 同 x（COUNT、BOOL → RATIO） | r 上次為真那天（含）到今天 x 的平均（和 ÷ 天數，往下取整一次，同 `ROLL_MEAN`、`GMEAN` 的平均）；BOOL 的平均＝成立的比例。第一次 r 為真之前無效；r 或 x 一天無效 → 無效到 r 下一次為真；和超出 i64 → 無效到 r 下一次為真（`ROLL_MEAN` 的和是 128 位、不會因此無效）。進場以來的平均成本、創新高以來的平均量 | `close > SCANMEAN(close > ROLL_MAX(60, LAG(1, close)), close)` |
 | `STATE(on, off)` | `LATCH(on \|\| off, MUL(on, 1:COUNT)) > 0:COUNT` | BOOL | on 為真那天起為真、off 為真那天起為假，其他天沿用；同一天兩個都真＝真；有一個確定為真、on 無效那天起無效（到下一次確定的訊號）；有一個無效、另一個不成立那天沿用前一天；第一次 on 或 off 為真之前無效 | `STATE(close > ROLL_MEAN(250, close), close < ROLL_MEAN(60, close))` |
 | `GMEAN(first, x)` | `GMEAN_BY(first, x)`；x 是 COUNT：`GMEAN_BY(first, RATIO(x, 1:COUNT))`；x 是 BOOL：`GMEAN_BY(first, MUL(x, 1:RATIO))`（成立的比例） | 同 x | 同群成員 x 的平均（往下取整，和超出 i64 也有值），寫給範圍內同群每一檔；成員＝當天選股範圍內、x 有效（群鍵版另要群鍵有效）；first 同 GSUM：沒寫單位的整數＝層級（0 全市場），其餘＝群鍵；x 是 COUNT 或 BOOL 時輸出 RATIO；非成員無效。`GMEAN(L, x)` 跟 `XL_PARENT(L, x)` 同一棵樹；x 是 COUNT 時兩者身分不同（單位本來就不同：`GMEAN` 出 RATIO、`XL_PARENT` 出 COUNT） | `GMEAN(CS_QCUT(10, fund.mktcap), RET(20, close))` |
@@ -879,23 +1041,83 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `PREV_MONTH_RET(p)` | `RATIO(AT_MONTH_START(LAG(1, p)), AT_MONTH_START(LAG(1, AT_MONTH_START(LAG(1, p))))) - 1` | RATIO | 上一個日曆月的報酬＝上月最後一個交易日的 p ÷ 前月最後一個交易日的 p − 1，整個月同值；那兩天任一個 p 無效（或分母 0）→ 整個月無效 | `CS_PCT(PREV_MONTH_RET(close))` |
 | `ROLL_MEAN_AVAIL(N, x)` | `RATIO(WSUM($N, FILL(x, 0)), WSUM($N, VALID(x)))` | 同 x | 近 N 天裡 x 有效那幾天的平均（往下取整；無效的天不算進分母）；面板前 N − 1 天無效；視窗內全無效 → 無效；N 1..1,260 | `ROLL_MEAN_AVAIL(20, foreign_net)` |
 | `VWAP(N)` | `RATIO(WSUM($N, px.turnover), WSUM($N, volume))` | PRICE | 近 N 天成交均價＝成交金額合計 ÷ 成交股數合計（元／股，原始價口徑：跟 raw.close 比）；視窗內任一格無效、股數合計 0、成交金額合計超出定點範圍 → 無效；N 1..1,260。面板要有 px.turnover、volume | `raw.close > VWAP(20)` |
-| `REG_SLOPE(N, y, x)` | `WREG(N, 0, y, x)` | RATIO | y 對 x 近 N 日一元迴歸的斜率（x 動 1、y 平均動多少）；N 3..1,260，y、x 同單位；視窗內任一格無效或 x 沒變化 → 無效 | `REG_SLOPE(60, RET(1, close), MKT_MEAN(RET(1, close))) < 0.8` |
-| `BETA(N, y, x)` | `WREG(N, 0, y, x)` | RATIO | β＝cov(y, x) ÷ var(x)＝`REG_SLOPE(N, y, x)`（同一棵樹）；對大盤的 β 傳兩邊的報酬；N 3..1,260，y、x 同單位。要直接放兩個價（1.1.0 以前的 `BETA` 原子寫法，已退場），寫 `BETA(N, LOGR(a, LAG(1, a)), LOGR(b, LAG(1, b)))` | `BETA(120, RET(1, close), MKT_MEAN(RET(1, close))) < 0.8` |
-| `REG_INTERCEPT(N, y, x)` | `WREG(N, 1, y, x)` | 同 y | 截距（x 為 0 時 y 的平均）；其餘同 `REG_SLOPE` | `CS_PCT(REG_INTERCEPT(60, RET(1, close), MKT_MEAN(RET(1, close))))` |
-| `REG_RESID(N, y, x)` | `WREG(N, 2, y, x)` | 同 y | 今天的殘差（今天的 y 減迴歸線在今天 x 的值）；其餘同 `REG_SLOPE` | `CS_PCT(REG_RESID(60, RET(1, close), MKT_MEAN(RET(1, close))))` |
-| `REG_R2(N, y, x)` | `WREG(N, 3, y, x)` | RATIO 0..1 | R²（迴歸線解釋了多少 y 的變化）；其餘同 `REG_SLOPE` | `REG_R2(120, RET(1, close), MKT_MEAN(RET(1, close))) < 0.2` |
-| `REG_T(N, y, x)` | `WREG(N, 4, y, x)` | RATIO | 斜率的 t 值（斜率 ÷ 標準誤）；其餘同 `REG_SLOPE` | `REG_T(60, RET(1, close), MKT_MEAN(RET(1, close))) > 2` |
-| `RWIN_QUANT(k, q, x)` | `RWIN(k, 8, q, x)` | 同 x | 最近 k 期公布值由小到大第 ⌊q·(k−1)/100⌋ 個（q 50＝中位數、0＝最小、100＝最大）；k 1..12、q 0..100；一期＝x 的值變動的那天；不到 k 期或 x 無效 → 無效 | `eps > RWIN_QUANT(8, 50, eps)` |
-| `RWIN_RANK(k, x)` | `RWIN(k, 9, x)` | COUNT | 目前這一期在最近 k 期裡的名次＝2 ×（比它小的期數）＋（跟它相等的期數，含自己）− 1（數法同 `WRANK`）；k 2..12；其餘同 `RWIN_QUANT` | `RWIN_RANK(12, revenue) >= 22` |
-| `EWIN_QUANT(k, q, b, x)` | `EWIN(k, 8, q, b, x)` | 同 x | 最近 k 次事件（b 為真且 x 有效的日子）那幾天的 x 由小到大第 ⌊q·(k−1)/100⌋ 個；k 1..20、q 0..100；不到 k 次、當天 b 或 x 無效 → 無效 | `EWIN_QUANT(8, 50, EV_CHANGE(revenue_m), RET(1, close))` |
-| `EWIN_RANK(k, b, x)` | `EWIN(k, 9, b, x)` | COUNT | 最近一次事件那天的 x 在最近 k 次事件裡的名次（數法同 `RWIN_RANK`）；k 2..20；其餘同 `EWIN_QUANT` | `EWIN_RANK(8, EV_CHANGE(revenue_m), RET(1, close)) >= 14` |
+| `REG_SLOPE(N, y, x)` | 原子的一個讀數（4.6） | RATIO | y 對 x 近 N 日一元迴歸的斜率（x 動 1、y 平均動多少）；N 3..1,260，y、x 同單位；視窗內任一格無效或 x 沒變化 → 無效 | `REG_SLOPE(60, RET(1, close), MKT_MEAN(RET(1, close))) < 0.8` |
+| `BETA(N, y, x)` | `REG_SLOPE(N, y, x)` | RATIO | β＝cov(y, x) ÷ var(x)＝`REG_SLOPE(N, y, x)`（同一棵樹）；對大盤的 β 傳兩邊的報酬；N 3..1,260，y、x 同單位。要直接放兩個價（1.1.0 以前的 `BETA` 原子寫法，已退場），寫 `BETA(N, LOGR(a, LAG(1, a)), LOGR(b, LAG(1, b)))` | `BETA(120, RET(1, close), MKT_MEAN(RET(1, close))) < 0.8` |
+| `REG_INTERCEPT(N, y, x)` | 原子的一個讀數（4.6） | 同 y | 截距（x 為 0 時 y 的平均）；其餘同 `REG_SLOPE` | `CS_PCT(REG_INTERCEPT(60, RET(1, close), MKT_MEAN(RET(1, close))))` |
+| `REG_RESID(N, y, x)` | 原子的一個讀數（4.6） | 同 y | 今天的殘差（今天的 y 減迴歸線在今天 x 的值）；其餘同 `REG_SLOPE` | `CS_PCT(REG_RESID(60, RET(1, close), MKT_MEAN(RET(1, close))))` |
+| `REG_R2(N, y, x)` | 原子的一個讀數（4.6） | RATIO 0..1 | R²（迴歸線解釋了多少 y 的變化）；其餘同 `REG_SLOPE` | `REG_R2(120, RET(1, close), MKT_MEAN(RET(1, close))) < 0.2` |
+| `REG_T(N, y, x)` | 原子的一個讀數（4.6） | RATIO | 斜率的 t 值（斜率 ÷ 標準誤）；其餘同 `REG_SLOPE` | `REG_T(60, RET(1, close), MKT_MEAN(RET(1, close))) > 2` |
+| `RWIN_QUANT(k, q, x)` | 原子的一個讀數（4.6） | 同 x | 最近 k 期公布值由小到大第 ⌊q·(k−1)/100⌋ 個（q 50＝中位數、0＝最小、100＝最大）；k 1..12、q 0..100；一期＝x 的值變動的那天；不到 k 期或 x 無效 → 無效 | `eps > RWIN_QUANT(8, 50, eps)` |
+| `RWIN_RANK(k, x)` | 原子的一個讀數（4.6） | COUNT | 目前這一期在最近 k 期裡的名次＝2 ×（比它小的期數）＋（跟它相等的期數，含自己）− 1（數法同 `WRANK`）；k 2..12；其餘同 `RWIN_QUANT` | `RWIN_RANK(12, revenue) >= 22` |
+| `EWIN_QUANT(k, q, b, x)` | 原子的一個讀數（4.6） | 同 x | 最近 k 次事件（b 為真且 x 有效的日子）那幾天的 x 由小到大第 ⌊q·(k−1)/100⌋ 個；k 1..20、q 0..100；不到 k 次、當天 b 或 x 無效 → 無效 | `EWIN_QUANT(8, 50, EV_CHANGE(revenue_m), RET(1, close))` |
+| `EWIN_RANK(k, b, x)` | 原子的一個讀數（4.6） | COUNT | 最近一次事件那天的 x 在最近 k 次事件裡的名次（數法同 `RWIN_RANK`）；k 2..20；其餘同 `EWIN_QUANT` | `EWIN_RANK(8, EV_CHANGE(revenue_m), RET(1, close)) >= 14` |
 
 - 「月初」的判法：`MDAY() < LAG(1, MDAY())`（今天的日期數字比前一個交易日小）。前提是相鄰兩個交易日相差不到 28 個日曆日。
 - 上個日曆月的報酬＝`PREV_MONTH_RET(close)`；上市滿 2 年＝`LISTED_TDAYS() >= 500`；上市以來最高價＝`LISTED_DAYS` 那個例子。
 - `MKT_MEAN`、`EW_INDEX`、`MKT_SHARE`、`MKT_COUNT`、`BASKET_MEAN`、`MONTH_START`、`QUARTER_START`、`YEAR_START`、`EVERY` 的輸出每檔同值，可以直接放 `exposure`、`rebalance_when`（第 9 章）。`EVERY(n, k)` 從面板第一天起算、不看暖機；`apx.EVERY(n)`（一個引數）＝暖機後每 n 天＝`rebalance_days=n`（回測的 `rebalance_when`、檢驗的 `REBALANCE_WHEN` 都是這個意思）。
 - 輸入寫 X 的同一列是同一種量：沒寫單位的常數跟著有單位的那個（`CLIP(close, 10, 100)` 的 10、100 是 PRICE；跟原子同一條規則，見 2.3）。`GMEAN`、`GDEMEAN` 的第一個引數同 `GSUM`：沒寫單位的整數＝層級（0 全市場、1..4），其餘＝群鍵。輸入可以宣告成「X，COUNT 先換 RATIO」（目前 `GMEAN` 的 x）：給 COUNT 時先換成 `RATIO(x, 1:COUNT)` 再代入，展開式照實印出來。
-- `EW_INDEX` 實測（台股 4,127 日）：對雙精度參考最大相對誤差 6.07e-3、任意 250 日內 3.86e-4。
+- `EW_INDEX` 實測（合成面板 300 日、13 個月）：對雙精度參考（每月等權、月內買進持有）最大相對誤差 2.3e-5。
 - `SQRT` 收整數單位也是文字層展開：QTY／COUNT／DAYS 的 `SQRT(n)`＝`SQRT(RATIO(n, 1:同單位))`；AMOUNT 的 `SQRT(a)`＝`MUL(1000, SQRT(RATIO(a, 1000000:AMOUNT)))`（小數三位）。
+
+### 5.5 用法函數（`SIG_`，21 個）
+
+把一條線（任何數值算式 x）讀成多空旗標：每個名字回 COUNT 的 −1／0／+1，+1＝向上（多方）那句成立、−1＝向下（空方）那句成立、都不成立（或兩句都成立）0。跟 5.2 一樣是文字層展開：寫 `NAME` 或 `apx.NAME` 都收，讀公式時展開成原子，展開後的節點算進公式大小；展開式在 `backtest help="<名字>"` 的 atoms。一根＝面板的一格（日資料就是一個交易日）。
+
+- **讀旗標**：`f > 0`（多方成立）、`f < 0`（空方成立）、`CROSS_UP(f, 0)`（剛變成 +1 那根）、`CROSS_DOWN(f, 0)`（剛變成 −1 那根）。比完是 BOOL，分數公式、選股範圍、`hold`、`exit_when` 都能放。
+- **參數**：參數在前、輸入在後；倍數、比例、門檻、邊際照自然的數字寫（1.5 倍寫 1.5、八成的位置寫 0.8、邊際三成寫 0.3）；有預設的參數可以從後面省略（`SIG_MEAN(20, close)`＝`SIG_MEAN(20, 0, close)`）。
+- **暖機**：每個名字往前讀幾根寫在「意思」欄；前面不夠的根、讀到的根裡有無效 → 無效（3.4）。
+
+| 名字 | 參數 | 意思 | 例子 |
+|---|---|---|---|
+| `SIG_MEAN(m, k, x)` | m 3..50，預設 10；k 0..0.95，預設 0 | x 對自己近 m 根平均：D＝m·x − 近 m 根的和、A＝近 m 根對今天的絕對差之和；D > A·k 為 +1、D < −A·k 為 −1、其餘 0（k 是邊際 0～0.95；k＝0＝x 在平均之上 +1、之下 −1）。近 m 根有一格無效 → 無效 | `CROSS_UP(SIG_MEAN(20, 0.3, close), 0)` |
+| `SIG_AGO(n, k, x)` | n 2..200，預設 5；k 0..0.95，預設 0 | x 對 n 根前：變化 d＝x − n 根前要超過這 n 根逐根變化絕對值之和 P 的 k 倍：d > P·k 為 +1、d < −P·k 為 −1、其餘 0（k 是邊際 0～0.95；k＝0＝d > 0 為 +1、d < 0 為 −1）。這 n+1 根要全部有效。只讀今天與 n 根前寫 SIGN(DIFF(n, x)) | `SIG_AGO(10, 0.3, close) > 0` |
+| `SIG_TURN(c, x)` | c 1..10，預設 1 | x 轉折：c+1 根前比 c 根前高（低點）、之後連續 c 根都上升為 +1；鏡像（高點後連續 c 根下降）為 −1；其餘 0。c＝1＝x[2] > x[1] < x[0]。這 c+2 根要全部有效 | `SIG_TURN(2, close) > 0` |
+| `SIG_HOLD(c, x)` | c 2..200，預設 3 | x 連續 c 根在 0 的同一側：近 c 根全部 > 0 為 +1、全部 < 0 為 −1、其餘 0；近 c 根有一格無效 → 無效。兩條線寫 SIG_HOLD(c, a, b)：近 c 根 a 都成立 +1、b 都成立 −1 | `SIG_HOLD(3, close - ROLL_MEAN(20, close)) > 0` |
+| `SIG_RUN_MEAN(c, m, x)` | c 2..20，預設 3；m 3..50，預設 10 | x 連續 c 根在自己近 m 根平均的同一側：近 c 根每一根都高於它當根的 m 根平均為 +1、都低於為 −1、其餘 0；要 c+m−1 根全部有效 | `SIG_RUN_MEAN(3, 20, close) < 0` |
+| `SIG_Z(L, k, x)` | L 2..200，預設 20；k 0..3，預設 1 | x 的 Z 分數對門檻：z＝(x − 近 L 根平均) ÷ 近 L 根母體標準差，z > k 為 +1、z < −k 為 −1、其餘 0（k 是倍數 0～3；交叉相乘、不除，整窗持平＝0）；近 L 根有一格無效 → 無效。兩條線寫 SIG_Z(L, k, g, h)：g 的 z > k 為 +1、h 的 z > k 為 −1 | `CROSS_UP(SIG_Z(20, 1.5, close), 0)` |
+| `SIG_ATR(v, x, atr)` | v 0..5，預設 1 | x 對 atr 的 v 倍（v 是倍數 0～5）：x > atr·v 為 +1、x < −atr·v 為 −1、其餘 0。atr ≤ 0 那根＝0。atr 是另一條輸入（函數不算 ATR）；x 或 atr 無效 → 無效 | `SIG_ATR(1.5, close - LAG(5, close), ROLL_MEAN(14, high - low)) > 0` |
+| `SIG_EXTREME(e, x)` | e 2..200，預設 20 | x 創 e 根新高、新低：高於前 e 根的最高為 +1、低於前 e 根的最低為 −1、其餘 0；要 e+1 根全部有效。冷卻（前 r 根有同方向的就不算）寫 SIG(FIRST_IN_WINDOW(r + 1, 新高), FIRST_IN_WINDOW(r + 1, 新低))。兩條線寫 SIG_EXTREME(e, g, h)：g 創新高 +1、h 創新高 −1 | `SIG_EXTREME(20, close) > 0` |
+| `SIG_EDGE(b)` | — | 條件剛成立、剛不成立：b 由假變真那根 +1、由真變假那根 −1、其餘 0；今天與前一根都要有效 | `SIG_EDGE(close > ROLL_MAX(20, LAG(1, high))) > 0` |
+| `SIG_DIVERGE(n, x)` | n 5..200，預設 20 | 收盤與 x 背離：收盤創前 n 根新低、x 沒有創新低為 +1（底背離）；收盤創前 n 根新高、x 沒有創新高為 −1（頂背離）；其餘 0。讀面板的 close；要 n+1 根全部有效 | `SIG_DIVERGE(20, DIFF(10, close)) > 0` |
+| `SIG_VOL(s, l, m, x)` | s 3..50，預設 10；l 10..200，預設 50；m 0.1..3，預設 1 | x 的短期波動對長期波動：近 s 根母體標準差大於近 l 根的 m 倍為 +1（m 是倍數 0.1～3）、小於為 −1、相等 0；近 l 根有一格無效 → 無效 | `SIG_VOL(10, 50, 1.5, close) > 0` |
+| `SIG_RISES(n, k, x)` | n 3..50，預設 10；k 1..50，預設 7 | x 近 n 根上升的根數：近 n 根裡比前一根高的根數 ≥ k 而且多於下降的根數為 +1；下降的根數 ≥ k 而且多於上升為 −1；其餘 0。要 n+1 根全部有效 | `SIG_RISES(10, 7, close) > 0` |
+| `SIG_FIRES(n, k, b)` | n 2..100，預設 10；k 1..100，預設 2 | 條件近 n 根成立的次數：近 n 根裡 b 成立 ≥ k 次為 +1、一次都沒有為 −1、其餘 0；近 n 根有一格無效 → 無效 | `SIG_FIRES(10, 3, close > LAG(1, close)) > 0` |
+| `SIG_ACCEL(g, c, x)` | g 1..20，預設 1；c 1..10，預設 1 | x 加速：這 g 根的變化大於前 g 根的變化（x[t] − x[t−g] > x[t−g] − x[t−2g]）為加速、小於為減速；連續 c 根都加速為 +1、都減速為 −1、其餘 0（c＝1＝只看今天）。要 2g+c 根全部有效 | `SIG_ACCEL(5, 2, close) > 0` |
+| `SIG_RANGE_POS(n, p, x)` | n 2..200，預設 20；p 0..1，預設 0.8 | x 在自己近 n 根區間的位置：(x − 近 n 根最低) 大於 (最高 − 最低) 的 p 倍為 +1（p 是區間位置 0～1）、小於為 −1、相等 0（區間持平＝0）；近 n 根有一格無效 → 無效 | `SIG_RANGE_POS(20, 0.8, close) > 0` |
+| `SIG_Z_BACK(L, k, x)` | L 5..200，預設 20；k 0..3，預設 1 | x 的 Z 分數回到門檻內：前一根 SIG_Z(L, k, x) 為 −1、這一根不是 −1 為 +1（從下方回來）；前一根 +1、這一根不是 +1 為 −1；其餘 0。要 L+1 根全部有效 | `SIG_Z_BACK(20, 2, close) > 0` |
+| `SIG_ENTER(v, x)` | v -1..100，預設 1 | x 剛變成 v、剛離開 v：前一根不等於 v、這一根等於 v 為 +1；前一根等於 v、這一根不等於為 −1；其餘 0。給代碼、次數、根數這類整數的線；今天與前一根都要有效 | `SIG_ENTER(3, COUNT(5, close > LAG(1, close))) > 0` |
+| `SIG(p, q)` | — | 兩句合成一個旗標：p 成立 +1、q 成立 −1、兩句都成立或都不成立 0；p 或 q 無效 → 無效 | `SIG(close > ROLL_MAX(20, LAG(1, high)), close < ROLL_MIN(20, LAG(1, low))) > 0` |
+| `SIG_START(x)` | — | 剛成立：x 由不大於 0 變成大於 0 那根 +1、由不小於 0 變成小於 0 那根 −1、其餘 0；今天與前一根都要有效。兩條線寫 SIG_START(a, b)：a 由假變真 +1、b 由假變真 −1 | `SIG_START(close - ROLL_MEAN(20, close)) > 0` |
+| `SIG_WITHIN(w, e)` | w 1..200，必填 | 事件後 w 根內：e 是 −1／0／+1 的事件線，最近 w 根（含今天）內最後一次事件的方向，沒有事件 0；近 w 根的 e 都要有效 | `SIG_WITHIN(5, SIG_START(close - ROLL_MEAN(20, close))) > 0` |
+| `SIG_QUIET(w, e)` | w 1..200，必填 | 事件後已久：e 是 −1／0／+1 的事件線，最後一次事件已經在 w 根以前、之後沒有事件時給那次的方向，其餘 0；近 w 根的 e 都要有效 | `SIG_QUIET(20, SIG_TURN(1, close)) > 0` |
+
+#### 5.5.1 讀法(線)：一條線配一種讀法
+
+有好幾種公式的用法不另取名字：先寫「線」（現成的式子），再用一種讀法讀它，寫成「讀法(線)」。讀法是上表的名字、現成的原子（`SIGN`、`CROSS_UP`、`FIRST_IN_WINDOW`、`COUNT`）或基本寫法 `SIG(p, q)`；參數直接寫在線或讀法裡，沒有選公式的號碼。
+
+| 想要的 | 線 | 寫法 |
+|---|---|---|
+| 對自己的均線 | `close - ROLL_MEAN(20, close)` | 剛站上 `SIG_START(close - ROLL_MEAN(20, close))`；站上後 5 根內 `SIG_WITHIN(5, SIG_START(close - ROLL_MEAN(20, close)))`；連續 3 根在上面 `SIG_HOLD(3, close - ROLL_MEAN(20, close))` |
+| 兩條均線 | `ROLL_MEAN(10, close) - ROLL_MEAN(30, close)` | 快線在上 `SIGN(ROLL_MEAN(10, close) - ROLL_MEAN(30, close))`；剛交叉 `SIG_START(ROLL_MEAN(10, close) - ROLL_MEAN(30, close))` |
+| 先平滑再判斷 | `ROLL_MEAN(10, close)` | 創 20 根新高 `SIG_EXTREME(20, ROLL_MEAN(10, close))`；Z 分數過 1.5 `SIG_Z(20, 1.5, ROLL_MEAN(10, close))`；在區間八成以上 `SIG_RANGE_POS(20, 0.8, ROLL_MEAN(10, close))` |
+| 事件之後幾根 | 事件＝一個讀法的輸出：轉折 `SIG_TURN(1, close)`、新高新低 `SIG_EXTREME(20, close)` | 轉折後 5 根內 `SIG_WITHIN(5, SIG_TURN(1, close))`；新高新低之後 20 根都沒有再出現 `SIG_QUIET(20, SIG_EXTREME(20, close))` |
+| 條件成立的次數 | `COUNT(20, close > LAG(1, close))` | 次數創 20 根新高 `SIG_EXTREME(20, COUNT(20, close > LAG(1, close)))`；次數比 5 根前多 `SIGN(DIFF(5, COUNT(20, close > LAG(1, close))))` |
+| K 棒與一條線 | 線 x，例 `ROLL_MEAN(20, close)` | 碰到線又收在上面 `SIG(low < ROLL_MEAN(20, close) && close > ROLL_MEAN(20, close), high > ROLL_MEAN(20, close) && close < ROLL_MEAN(20, close))` |
+
+三種均線：簡單 `ROLL_MEAN(L, x)`；指數 `SMOOTH(L - 1, 2 / (L + 1), x)`，L − 1、L + 1 寫算好的數（L 10：`SMOOTH(9, 2 / 11, close)`；原子 `EMA(N, x)` 起算的方法不同，不是這一條）；加權 `ROLL_MEAN(L, x) + SLOPE(L, x) * (L - 1) / 6`（L 10：`ROLL_MEAN(10, close) + SLOPE(10, close) * 9 / 6`；`SLOPE` 視窗到 252）。
+
+#### 5.5.2 兩條線
+
+`SIG_START`、`SIG_HOLD`、`SIG_Z`、`SIG_EXTREME` 另有兩條線的寫法：多方看一條、空方看另一條；參數要寫齊（不能省）。
+
+| 寫法 | 意思 |
+|---|---|
+| `SIG_START(a, b)` | a 由假變真那根 +1、b 由假變真那根 −1（a、b 是 BOOL） |
+| `SIG_HOLD(c, a, b)` | 近 c 根 a 都成立 +1、b 都成立 −1 |
+| `SIG_Z(L, k, g, h)` | g 的 Z 分數 > k 為 +1、h 的 Z 分數 > k 為 −1 |
+| `SIG_EXTREME(e, g, h)` | g 創 e 根新高 +1、h 創 e 根新高 −1 |
+
+例：連續 3 天收在 20 日均線之上 `SIG_HOLD(3, close > ROLL_MEAN(20, close), close < ROLL_MEAN(20, close)) > 0`；剛突破 20 日高點 `SIG_START(close > ROLL_MAX(20, LAG(1, high)), close < ROLL_MIN(20, LAG(1, low))) > 0`。
 
 ---
 
@@ -908,7 +1130,7 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 ### 6.1 `CORR_GROUP`：把表現相近的股票分成群
 
 ```
-CORR_GROUP([lookback[, every[, step[, corr_bp[, quant]]]]], <算式>)
+CORR_GROUP([lookback[, every[, step[, corr_bp]]]], <算式>)
 ```
 
 | 參數 | 預設 | 意思 |
@@ -917,13 +1139,13 @@ CORR_GROUP([lookback[, every[, step[, corr_bp[, quant]]]]], <算式>)
 | every | 126 | 每幾個交易日重分一次群 |
 | step | 1 | 每幾日取一個點（月資料用 21） |
 | corr_bp | 3000 | 相關門檻，萬分之一為單位（3000＝0.3） |
-| quant | 1 | 1＝先換成視窗內名次再算相關（任何序列）；0＝報酬式（輸入要是日報酬） |
 | `<算式>` | — | 任何數值算式，只用面板的欄；不能巢狀 `CORR_GROUP`／`CORR_SEED` |
 
 - 參數寫在算式前面，可以從後面省略：`CORR_GROUP(RATIO(close, LAG(1, close)))` 全用預設。
 - 輸出單位 CODE：**只能當群鍵**（第 4.8 節的群鍵版算子）。
 - 群的定義：兩兩算相關，相關 ≥ 門檻的併成一群，群內任兩檔都過門檻。
-- 點數＝lookback ÷ step，要在 20..1,024（quant 0 時 20..500）。
+- 相關是名次相關：每檔在視窗內先把點換成名次再算（任何序列都對）。
+- 點數＝lookback ÷ step，要在 20..1,024。
 - 自己一群的股票：`GRANK` 無效、`GCOUNT`＝1。
 - 一個結果庫的 `CORR_GROUP` 清單固定，是庫身分的一部分。不指定庫名會照清單自動分庫；指定的庫清單不同會回建議的庫名。
 
@@ -933,8 +1155,8 @@ CORR_GROUP([lookback[, every[, step[, corr_bp[, quant]]]]], <算式>)
 |---|---|
 | 股價一起漲跌 | `RATIO(close, LAG(1, close))` 或 `LOGR(close, LAG(1, close))` |
 | 成交量一起放大縮小 | `DIFF(1, LOG(volume))` |
-| 一起熱起來 | `RATIO(volume, ROLL_MEAN(20, volume))`，配 `CORR_GROUP(60, 20, 1, 3000, 1, …)` |
-| 月營收年增同步 | `RWIN_PCT(12, revenue_m)`，配 `CORR_GROUP(1260, 126, 21, 3000, 1, …)` |
+| 一起熱起來 | `RATIO(volume, ROLL_MEAN(20, volume))`，配 `CORR_GROUP(60, 20, 1, 3000, …)` |
+| 月營收年增同步 | `RWIN_PCT(12, revenue_m)`，配 `CORR_GROUP(1260, 126, 21, 3000, …)` |
 | 外資一起買賣 | `foreign_net` 或 `RATIO(foreign_net, volume)` |
 
 排名分數用「比同群平均高多少」（題庫 R02）：
@@ -963,7 +1185,7 @@ GSUM(CORR_GROUP(<算式>), symbol in {"2330", "2382", "3231"}) > 0
 | 排除這個籃子（沒有群的股票留下） | `!FILL(GSUM(CORR_GROUP(RATIO(close, LAG(1, close))), symbol in {"2881", "2882", "2891"}) > 0, 0:BOOL)` |
 | 兩個籃子合併 | 種子寫進同一個 `in {…}`；不同序列寫 `FILL(A, 0:BOOL) \|\| FILL(B, 0:BOOL)` |
 | 不用種子：有符合條件的股票的整群 | `GSUM(k, <每檔每天的 BOOL>) > 0` |
-| 最近很熱的股票和一起熱起來的同一群 | `GSUM(CORR_GROUP(60, 20, 1, 3000, 1, RATIO(volume, ROLL_MEAN(20, volume))), CS_PCT(ROLL_MEAN(20, RATIO(volume, ROLL_MEAN(120, volume)))) >= 0.98) > 0` |
+| 最近很熱的股票和一起熱起來的同一群 | `GSUM(CORR_GROUP(60, 20, 1, 3000, RATIO(volume, ROLL_MEAN(20, volume))), CS_PCT(ROLL_MEAN(20, RATIO(volume, ROLL_MEAN(120, volume)))) >= 0.98) > 0` |
 
 - `GMAX`／`GMIN` 不收 BOOL，所以寫 `GSUM(…) > 0`。
 - 寫 `!(…)` 會連沒有群的股票一起排除；要留下寫 `!FILL(…, 0:BOOL)`。
@@ -974,7 +1196,8 @@ GSUM(CORR_GROUP(<算式>), symbol in {"2330", "2382", "3231"}) > 0
 ### 6.3 `CORR_SEED`：每檔對種子的相關
 
 ```
-CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
+CORR_SEED({種子…}[, lookback[, every[, step]]], <算式>)
+CORR_SEED_MAX、CORR_SEED_MEAN、CORR_SEED_MIN：參數同上
 ```
 
 | 參數 | 預設 | 意思 |
@@ -983,13 +1206,13 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 | lookback | 252 | 每一期用當期第一天之前幾個交易日 |
 | every | 21 | 每幾個交易日重算一次（≥ 1） |
 | step | 1 | 每幾日取一個點（≥ 1） |
-| quant | 1 | 1＝視窗內名次；0＝報酬式 |
-| how | 0 | 種子多檔時：0＝把種子合成一條再算、1＝取最大、2＝平均、3＝最小 |
 | `<算式>` | — | 任何數值算式 |
 
 - 輸出單位 RATIO，值在 −1..1：是一欄數值，可以當整條公式、乘進別的分數、比門檻。
 - 種子自己＝1。資料不足的股票、視窗不滿或沒有可用種子的那一期沒有值。
-- 點數＝lookback ÷ step，要在 20..1,024（quant 0 時 20..500）。
+- 種子多檔時怎麼合寫在名字裡：`CORR_SEED` 把種子合成一條再算相關；`CORR_SEED_MAX` 跟每一檔種子各算再取最大（跟其中一檔像）、`CORR_SEED_MEAN` 取平均、`CORR_SEED_MIN` 取最小（跟每一檔都像）。只有一檔種子時四個一樣。
+- 相關是名次相關：每檔在視窗內先把點換成名次再算（任何序列都對）。
+- 點數＝lookback ÷ step，要在 20..1,024。
 - 兩條不相關的序列算出來大約在 ±2 ÷ √點數之內：20 點 ±0.45、40 點 ±0.32、60 點 ±0.26、252 點 ±0.13。
 - 公式裡的 `CORR_SEED` 跟 `CORR_GROUP` 一樣算進結果庫的身分；條件與權重裡的不進清單、不分庫。
 
@@ -1071,7 +1294,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 要點：
 
 - `close`、`open`、`high`、`low` 是還原價（除權息與分割都還原到最新）。門檻也是對還原價比，不是當天看盤價。要當天的實際價位用 `raw.*`。
-- 向前填的欄（財報、月營收）的公布日＝值變日 `EV_CHANGE(欄)`。照「期」算的視窗用 `RWIN`（第 4.6 節），不用天數猜。
+- 向前填的欄（財報、月營收）的公布日＝值變日 `EV_CHANGE(欄)`。照「期」算的視窗用 `RWIN_…`（第 4.6 節），不用天數猜。
 - 事件欄（`dps`）加總用 `FN_DY` 或 `WSUM`；向前填的欄拿去加總 N 天會把同一筆算很多次。
 - 市場層欄每檔同值，公式寫明欄名才用。
 - `eps` 是近四季平均的單季每股盈餘，所以 `FN_EP(eps, close)`＝近四季本益比的倒數。
@@ -1086,7 +1309,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 | `FN_BP(a, b)` | — | (PRICE, PRICE) → RATIO | a ≤ 0 或 b ≤ 0 → 無效；a 要是每股值 | 股價淨值比的倒數：每股淨值 ÷ 價 | `FN_BP(FN_PS(equity, shares), close)` |
 | `FN_PS(a, b)` | — | (AMOUNT, QTY) → PRICE | b ≤ 0 → 無效 | 每股值：總額 ÷ 股數 | `FN_BP(FN_PS(equity, shares), close)` |
 | `FN_ROE(a, b)` | — | (X, X) 同單位 → RATIO（淨利、權益是 AMOUNT） | b ≤ 0 → 無效 | 股東權益報酬率：4 × 淨利 ÷ 權益（季換年） | `FN_ROE(net_income, equity)` |
-| `FN_ACCRUAL(N, a, b)` | N 1..252 | (X, X) 同單位 → RATIO | b ≤ 0 → 無效；暖機 N | 應計比率：a＝應計、b＝資產，4 × a ÷ 今天與 N 日前資產的平均 | `NEG(FN_ACCRUAL(252, SUB(net_income, fund.cfo), assets))` |
+| `FN_ACCRUAL(N, a, b)` | N 1..252 | (X, X) 同單位 → RATIO | b ≤ 0 → 無效；暖機 N | 應計比率：a＝應計、b＝資產，4 × a ÷ 今天與 N 日前資產的平均；N 是交易日，季、月資料照期寫（見例子，第 4.6 節） | `NEG(MULDIV(8, SUB(net_income, fund.cfo), ADD(assets, RWIN_LAG(4, assets))))` |
 
 - 每股值與總額是不同的量：`FN_EP`、`FN_BP` 要推出比值，第一個輸入要是每股值（`eps`、`FN_PS(…)`）；給總額（總額 ÷ 價＝股數）會被擋。總額要比市值寫 `RATIO(總額, fund.mktcap)`。
 - 除法照第 3 章的量算：金額 ÷ 股數 → 每股值（PRICE）、每股值 ÷ 價 → 比值。
@@ -1135,15 +1358,33 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 - 選股範圍每天都是 0 檔 → 錯誤 `E_EMPTY_UNIVERSE`。平均每天不到 1 檔（例如只看一檔、條件很嚴）照樣回測，0 檔那幾天不持股、放現金；結果跟分數寫成 `MASK(條件, 分數)` 相同。
 - 逐檔列代號最多 20 檔（整條條件合計）。超過就是在列一整類，改用類別名詞或種子籃子。
 - plan 回 `effective.universe_stats`：每日平均檔數、最後一天檔數、樣本代號。只想試算：`backtest help="universe: …"`。
+- 條件取名字、數字當可調參數：條件寫在 `conditions`、可調的數字寫在 `params`，選股範圍寫 `$名字`（2.9）。選股範圍裡的參數一次只收一個值。寫了 `conditions` 時 `universe_stats` 另回 `zero_days` 與每一條的 `by_name`（每天各幾檔、當成成立後整條變幾檔），太嚴時看它放寬哪一條。
 
-### 8.2 預設＝全市場普通股（美股另排掉當天股價 5 美元以下）
+### 8.1a 選股常用寫法
 
-`universe` 不給＝全市場普通股；美股另加 `apx.MIN_PRICE(5)`（當天未還原收盤 5 美元以上）。
+客人最常講的幾種條件，照定義各寫一行；數字照客人講的改。條件放 `universe`（幾條用 `&&` 接），或放進 `conditions` 取一個名字、用 `$名字` 引用，可調的數字放 `params`（2.9）。財報、月營收一季、一月才換一次值，「上一季」「去年同月」一律照期寫（`RWIN_…`，4.6 節），不用 `LAG(63, …)` 這種天數：63 個交易日不是上一季，財報公布時間不平均，年報公布前（3 月）與第一季公布前（6 月）那段，今天與 63 天前還是同一季的值，「連增」全市場不成立。這一節也在給 AI 的寫法導覽（`backtest help="guide"`）。
 
-- `common_only`（預設 true）：先排除確定不是普通股的（特別股、ETF、受益憑證、權證、存託憑證），再套 `universe`。要含 ETF 等：`common_only=false`。
+- 5 日均線向上：`ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))`
+- 站上季線（月線 20、年線 250）：`close > ROLL_MEAN(60, close)`
+- 成交量大於 1,000 張（台股 1 張＝1,000 股；美股直接比股數）：`volume / 1000 > 1000`
+- 近兩季毛利率連增（上一季＝RWIN_LAG(1, x)、兩季前＝RWIN_LAG(2, x)，近 N 季接到 RWIN_LAG(N, x)；財報、月營收不用 LAG(63, …) 這種天數寫法）：`RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))`
+- 本益比小於 20（eps＝近四季平均的單季 EPS，FN_EP＝本益比的倒數；價用未還原收盤；虧損公司 FN_EP 是負的、不成立）：`FN_EP(eps, raw.close) > 1 / 20`
+- 本益比最低、最便宜的幾檔（分數公式寫這個，越高越便宜、大的先選，持股幾檔就是前幾名；虧損公司是負的、自動排最後；不要拿本益比欄 per 由低排到高（虧損公司 per 記 0，會排最前））：`FN_EP(eps, raw.close)`
+- 排掉業外撐出來的獲利（近四季營業利益超過近四季淨利的一半＝獲利多半來自本業；跟本益比最低那行一起用，排掉靠處分資產、投資收益這類業外收益撐出獲利、本益比才低的；財報照期加總寫 RWIN_SUM(4, x)）：`RWIN_SUM(4, fund.op_income) > 0.5 * RWIN_SUM(4, net_income)`
+- 殖利率大於 5%（近四季現金殖利率）：`FN_DY(250, dps, raw.close) > 0.05`
+- 月營收年增大於 20%（比去年同月；季營收年增 RWIN_PCT(4, revenue)）：`RWIN_PCT(12, revenue_m) > 0.2`
+- 排名、最大／最小的幾檔（分數公式寫 x＝大的先選、NEG(x)＝小的先選，持股幾檔就是前幾名；條件裡要全市場名次用 CS_PCT(x)（0～1，1＝最大），小的在前 CS_PCT(NEG(x))，沒有 CS_RANK；例 市值最小的 20%）：`CS_PCT(NEG(fund.mktcap)) >= 0.8`
+- 停損 8%、停利 10%：`params` 放 `{"stop_loss": 0.08, "take_profit": 0.1}`，`exit_when` 寫 `pos.ret <= -$stop_loss || pos.ret >= $take_profit`
+- 幾條裡至少幾條成立（每條成立記 1、加起來比門檻，例 三條裡至少兩條；條件是成立／不成立，不能直接寫 `$a + $b` 相加）：`conditions` 放 `{"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "above_ma60": "close > ROLL_MEAN(60, close)", "liquid": "volume / 1000 > 1000"}`，`universe` 寫 `($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) >= 2`
+
+### 8.2 預設＝全市場普通股（美股另排掉當天股價 5 美元以下、近 20 天平均成交金額不到 100 萬美元的）
+
+`universe` 不給＝全市場普通股；美股另加 `apx.MIN_PRICE(5)`（當天未還原收盤 5 美元以上）與 `apx.MIN_TURNOVER(1000000)`（近 20 個交易日平均成交金額 100 萬美元以上），因此美股預設也不含上市不到 20 個交易日的股票。
+
+- `common_only`（預設 true）：先排除確定不是普通股的（特別股、ETF、受益憑證、權證、存託憑證、美股的空殼公司 SPAC（到現在還沒併到實體事業、或沒併成就下市的；已經併成實體公司的那一檔，併購前那段目前仍算普通股）），再套 `universe`。要含 ETF 等：`common_only=false`。
 - 代碼欄 `common`：1＝普通股、0＝不是、無效＝判斷不了。
-- 美股預設多一項 `apx.MIN_PRICE(5)`：系統接在普通股外框後面，plan 的 `effective.universe` 照實印出（`!FILL(common == 0, 0:BOOL) && apx.MIN_PRICE(5) && (客戶的條件)`）。客戶自己寫了 `MIN_PRICE`（`apx.MIN_PRICE(1)`、`apx.MIN_PRICE(0)` 不設下限都行）照客戶的、不再補；選股範圍只是指名股票（`symbol == …`、`symbol in {…}` 用 `||` 接起來）也不補。股價看每個換股日當天的收盤，不用未來的價格；資料照收，只是不選。台股與其他市場不補。
-- 除此之外，客戶沒講的條件不加。流動性門檻、上市天數都不是預設。
+- 美股預設多兩項 `apx.MIN_PRICE(5)`、`apx.MIN_TURNOVER(1000000)`：系統接在普通股外框後面，plan 的 `effective.universe` 照實印出（`!FILL(common == 0, 0:BOOL) && apx.MIN_PRICE(5) && apx.MIN_TURNOVER(1000000) && (客戶的條件)`）。兩項各看各的名字：客戶自己寫了 `MIN_PRICE`（`apx.MIN_PRICE(1)`、`apx.MIN_PRICE(0)` 不設下限都行）就不補股價那一項，寫了 `MIN_TURNOVER`（`apx.MIN_TURNOVER(5000000)`、`apx.MIN_TURNOVER(0)` 不設下限都行）就不補成交金額那一項，另一項照補；選股範圍只是指名股票（`symbol == …`、`symbol in {…}` 用 `||` 接起來）兩項都不補。股價與成交金額都看每個換股日當天收盤為止的資料，不用未來的價格；資料照收，只是不選。台股與其他市場不補。
+- 除此之外，客戶沒講的條件不加。台股沒有流動性門檻、上市天數的預設。
 
 ### 8.3 類別名詞
 
@@ -1256,7 +1497,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 | `exit_below` | PRICE 算式，可用 `pos.entry`、`pos.peak` | 不用 | 盤中停損價位：當天最低價碰到就賣，不等收盤（9.6a） | `{"exit_below":"pos.entry * 0.92"}` |
 | `exit_above` | PRICE 算式，可用 `pos.entry`、`pos.peak` | 不用 | 盤中停利價位：當天最高價碰到就賣（9.6a） | `{"exit_above":"pos.entry * 1.2"}` |
 | `lock` | `limit`／`none` | 不給：面板有交易所漲跌停價就判（美股沒有漲跌幅限制，plan 回 `no_limits`） | 規則出場遇漲跌停鎖死：`limit` 賣不掉順延到下一個交易日、`none` 不模擬（9.6a） | `{"exit_below":"pos.entry * 0.92","lock":"none"}` |
-| `grid` | 物件：名字 → 要試的值 | 不用 | 要試的數字：算式裡寫成 `$名字`，這裡給每個名字的值（9.11）；也用來改回測的基本格：`pl`（做多門檻）、`reb`（換股天數）、`n`（檔數）、`wk`（權重鍵）（9.11a） | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]}}`、`{"grid":{"reb":[5,10,21]}}` |
+| `grid` | 物件：名字 → 要試的值 | 不用 | 要試的數字：算式裡寫成 `$名字`，這裡給每個名字的值；這是最上層 `params` 的舊位置，新寫的放 `params`（2.9、9.11）；也用來改回測的基本格：`pl`（做多門檻）、`reb`（換股天數）、`n`（檔數）、`wk`（權重鍵）（9.11a） | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]}}`、`{"grid":{"reb":[5,10,21]}}` |
 | 做多門檻 `apx.IN_TOP(p)` | 寫在 `hold`；p 是 0..200 的整數或 `$名字` | 不寫：試 160／170／180／190；寫了就照寫的、不再補 | 只買分數名次百分位 ≥ p／200 的股票（180＝前 10%、190＝前 5%）；範圍裡排第一的那檔一定過，選股範圍只有一檔時就買它；`apx.IN_TOP(0)`＝不設門檻；＝ `GE(q, p / 200)`，q ＝ `FILL(CS_PCT(apx.SCORE()), MASK(EQ(GCOUNT(0, apx.SCORE()), 1:COUNT), 1:RATIO))` | `{"hold":"apx.IN_TOP(190)"}`、`{"hold":"apx.IN_TOP($pl)","grid":{"pl":[150,170,190]}}` |
 | `grid_by` | 篩選語言的式子（排序算式，11.3） | 有 `grid`：`apx.SHARPE`；沒有：合成分數 | 同一個公式的各組照它排（大的優先）；沒有 `grid` 時排各組投組參數 | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]},"grid_by":"apx.CALMAR"}` |
 | `initial_capital` | 1..1e12（本幣：台股新台幣、美股美元；`min_fee`、`contribution` 同） | 1,000,000 | 初始資金；帶了就算逐股帳戶 | `{"initial_capital":4000000}` |
@@ -1530,20 +1771,22 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 - 起日之前的資料只用來暖機；篩選、IC、檢驗、報告都從起日算。
 - 一個結果庫綁一段期間。
 
-### 9.11 一次試幾個門檻：`$名字`＋`grid`
+### 9.11 一次試幾個門檻：`$名字`＋`params`
 
-`exit_when`／`keep_when` 與盤中價位 `exit_below`／`exit_above` 裡要試的數字寫成 `$名字`，`grid` 給每個名字要試的值（四個參數共用一份 `grid`）。每一組代進去，就等於直接寫那一組門檻。
+`exit_when`／`keep_when` 與盤中價位 `exit_below`／`exit_above` 裡要試的數字寫成 `$名字`，最上層的 `params` 給每個名字要試的值（2.9）。每一組代進去，就等於直接寫那一組門檻。
 
-| 白話 | `portfolio` | 組數 |
+名字怎麼取、`$名字` 寫在哪、一個值與幾個值的參數：見 2.9。`portfolio.grid` 是 `params` 的舊位置：照收、讀進同一張表，同一個名字不要兩邊都寫（`E_NAME_TWICE`）；新寫的放 `params`。
+
+| 白話 | 寫法 | 組數 |
 |---|---|---|
-| 停損停利幫我試幾組 | `{"exit_when":"pos.ret <= -$stop \|\| pos.ret >= $take","grid":{"stop":[0.05,0.08,0.1],"take":[0.15,0.2,0.3]}}` | 9 |
-| 從高點回落幾 % 出場，各試一次 | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":{"from":0.06,"to":0.14,"step":0.02}}}` | 5 |
-| 盤中停損的幅度各試一次 | `{"exit_below":"pos.entry * $floor","grid":{"floor":[0.9,0.92,0.95]}}` | 3 |
-| 幾倍波動停損、最多抱幾天一起試 | `{"exit_when":"pos.ret < -$k * ROLL_STD(20, RET(1, close)) \|\| pos.days >= $n","grid":{"k":[1.5,2,3],"n":[20,40]}}` | 6 |
+| 停損停利幫我試幾組 | `{"params":{"stop":[0.05,0.08,0.1],"take":[0.15,0.2,0.3]},"portfolio":{"exit_when":"pos.ret <= -$stop \|\| pos.ret >= $take"}}` | 9 |
+| 從高點回落幾 % 出場，各試一次 | `{"params":{"dd":{"from":0.06,"to":0.14,"step":0.02}},"portfolio":{"exit_when":"pos.drawdown >= $dd"}}` | 5 |
+| 盤中停損的幅度各試一次 | `{"params":{"floor":[0.9,0.92,0.95]},"portfolio":{"exit_below":"pos.entry * $floor"}}` | 3 |
+| 幾倍波動停損、最多抱幾天一起試 | `{"params":{"k":[1.5,2,3],"n":[20,40]},"portfolio":{"exit_when":"pos.ret < -$k * ROLL_STD(20, RET(1, close)) \|\| pos.days >= $n"}}` | 6 |
 
 - 值的給法：陣列 `[0.05, 0.08, 0.1]`，或 `{"from": 0.04, "to": 0.1, "step": 0.02}`。同一個 `$名字` 可以出現多次。
 - 上限：基本格組數 × 門檻組數 ≤ 32,767（試驗帳本的格數）；超過回錯，減少值的個數或分幾次回測。
-- 值也可以是條件要看的天數，例 `{"exit_when":"close < ROLL_MEAN($n, close)","grid":{"n":[20,60]}}`：各組都從暖機最長那一組的起算日開始算。
+- 值也可以是條件要看的天數，例 `{"params":{"n":[20,60]},"portfolio":{"exit_when":"close < ROLL_MEAN($n, close)"}}`：各組都從暖機最長那一組的起算日開始算。
 - 每一組都跑。同公式、同投組參數的各組比 `grid_by`（排序算式，預設 `apx.SHARPE`；11.3），留一組；它用的那組寫在報告的 `program.exit_when`，各組的數字在工作摘要的 `exit_grid`。
 - 每一組算一次多重檢定的試驗（10.3）。
 
@@ -1621,8 +1864,9 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 ### 10.1 給幾條公式、試幾個數值
 
 - `formulas`：每條在 plan 時就驗——編不過、根不是數值、暖機太長的都在 plan 回錯並指出是哪一條。
-- **公式裡的數字各試一次**：要試的數字寫成 `$名字`，值放 `grid`（跟 9.11 投組規則的 `$名字` 同一份 `grid`）。例「動能的回看天數試半年和一年、都跳過最近一個月」：`formulas=["RET_SKIP($n, 21, close)"]`、`portfolio={"grid":{"n":[126,252]}}` → 兩棵樹 `RET_SKIP(126, 21, close)`、`RET_SKIP(252, 21, close)`，跟直接寫那兩條是同一棵樹（同一個身分、同一筆結果）。
+- **公式裡的數字各試一次**：要試的數字寫成 `$名字`，值放最上層的 `params`（2.9；跟 9.11 投組規則的 `$名字` 同一張表，`portfolio.grid` 是它的舊位置）。例「動能的回看天數試半年和一年、都跳過最近一個月」：`formulas=["RET_SKIP($n, 21, close)"]`、`params={"n":[126,252]}` → 兩棵樹 `RET_SKIP(126, 21, close)`、`RET_SKIP(252, 21, close)`，跟直接寫那兩條是同一棵樹（同一個身分、同一筆結果）。
 - **同一份 `grid`、照位置分路**：分數公式裡的名字每組值是一棵樹；`hold`／`exposure`／`weight`／`exit_when`／`keep_when`／`exit_below`／`exit_above`／加減碼裡的名字每組值是同一棵樹的變體（9.11）。例「動能天數試 60、120，停損試 8%、10%」：`formulas=["RET($n, close)"]`、`portfolio={"exit_when":"pos.ret <= -$stop","grid":{"n":[60,120],"stop":[0.08,0.1]}}` → 兩棵樹、每棵兩組變體。同一個名字不能兩邊都寫（`E_GRID_SHARED`：兩邊各用自己的名字）。公式裡的名字：一個最多 256 個值、展開後最多 20,000 棵樹；視窗長度也收（每組值是另一棵樹，暖機各自算）。plan 的 `effective.formula_grid` 寫用到的名字、寫了幾條、展開成幾條；組合順序是 `grid` 的第一個名字在最外層。
+- **公式裡的欄也各試一次**：`$名字` 的值＝直接寫在那個位置的字，所以值也可以是欄名。例「60 天報酬用收盤價和均價各算一次」：`formulas=["CS_PCT(RET(60, $x))"]`、`portfolio={"grid":{"x":["close","px.vwap"]}}` → 兩棵樹，跟直接寫 `CS_PCT(RET(60, close))`、`CS_PCT(RET(60, px.vwap))` 是同一棵樹。列哪幾個欄由作者定，不用同一類；一個名字裡數字與欄名也可以混著列。每一組代進去各自照一般規則編：編不過的那一條回原本的錯誤（欄不存在、單位接不上…），另寫是哪一條公式（`from`）、哪一組值（`grid`）。`$名字` 只能放在一個值的位置，不能當算子名（`$f(60, close)` 回 `E_GRID`，改法是逐條寫出來的那幾條）。投組規則（`hold`、`exit_when`…）裡的 `$名字` 現在只收數字，寫了欄名回 `E_GRID`。
 - 同一棵樹（展開後相同）只算一次。
 
 每棵樹另外試一組投組設定（基本格 16 組：換股天數 5／21、最多持股 5／10），`screen_pick` 從中挑一組。`rebalance_days`、`max_positions` 指定了，那一軸就固定成指定值。
@@ -1666,7 +1910,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | 名字 | 意思 | 例 |
 |---|---|---|
 | `r` | 策略的日淨報酬（成本已扣；加法累計） | `mean(r) / sd(r) * sqrt(252)` |
-| `m` | 同範圍股票等權平均的日報酬 | `mean(r - m) * 252` |
+| `m` | 同範圍等權基準的日報酬：跟報告的同範圍等權基準、`EW_INDEX` 同一個定義——每個月第一個交易日（與面板第一天）回到等權、月內每檔買進持有（權重照漲跌漂移），成員＝上個月最後一個交易日收盤時在選股範圍裡的股票，那天沒有報酬的檔記 0 | `mean(r - m) * 252` |
 | `year` | 每日的曆年（分組鍵） | `by_sum(year, r)` |
 | `month` | 每日的 年 × 12 ＋ 月 − 1（分組鍵） | `mean(by_sum(month, r) > 0)` |
 | `regime` | 多空頭：選股範圍過去 252 日累計 > 0 → 1、< 0 → −1、不明 0 | `filter(r, regime < 0)` |
@@ -1679,8 +1923,8 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 | 群 | 名字 |
 |---|---|
-| 分數 | `cs_bp`（跨檔分數）、`ts_bp`（時間分數）、`novel_bp`（不重疊度）、`short_bp`（短度）、`total_bp`（合成分數＝`apx.TOTAL`）、`n_nodes`（樹的節點數） |
-| 策略摘要 | `net_ret_1e6`（全期淨報酬）、`max_dd_1e6`（最大回撤）、`n_rebalances`、`avg_positions_x100`、`breadth_min`（最少可選檔數：各換股日可選檔數的最小值，沒有有效排名的換股日不算） |
+| 分數 | `cs_bp`（跨檔分數）、`ts_bp`（時間分數）、`novel_bp`（不重疊度）、`short_bp`（由節點數算出來的數：10000 −（節點數 − 1）× 1500，最低 0；內建的合成分數不用它）、`total_bp`（合成分數＝`apx.TOTAL`）、`n_nodes`（樹的節點數） |
+| 策略摘要 | `net_ret_1e6`（全期淨報酬：每天的淨報酬相加，不是複利、不是年化；同 `apx.TOTAL_RET_ADD`）、`max_dd_1e6`（最大回撤）、`n_rebalances`、`avg_positions_x100`、`breadth_min`（最少可選檔數：各換股日可選檔數的最小值，沒有有效排名的換股日不算） |
 | 投組參數 | `reb_days`、`p_long`、`p_short`、`max_positions`、`cost_bp`、`weight_mode` |
 | 面板 | `n_days`、`day_first`、`day_mid`、`n_symbols` |
 | 因子指標 | `ic_x1e4`（Rank IC 均值）、`ic_t_x100`（IC 的 t 值）、`ic_pos_x1e4`、`ic_days`、`spread_1e6`（前 10% − 後 10% 年化價差）、`spread_days`、`quint_1e6_1`…`quint_1e6_5`（五分位年化報酬）、`quint_days`、`quint_rho_x1e4`、`quint_mono_x1e4`、`turnover_bp_avg`、`turnover_days`、`breadth_med`、`breadth_days`、`ic_decay_x1e4_1`／`_5`／`_21`／`_63`、`ic_decay_days_1`／`_5`／`_21`／`_63`、`ic_half_life_days`、`ic_h1_x1e4`、`ic_h2_x1e4` |
@@ -1757,15 +2001,15 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | `apx.CALMAR` | `apx.ANN_RET / apx.MAX_DD` | Calmar |
 | `apx.ROMAD` | `apx.TOTAL_RET / apx.MAX_DD` | 全期淨報酬 ÷ 最大回撤 |
 | `apx.OMEGA` | `sum(max(r, 0)) / sum(max(-r, 0))` | Omega（門檻 0） |
-| `apx.IR` | `apx.SHARPE_OF(r - m)` | 對同範圍等權平均的資訊比率 |
+| `apx.IR` | `apx.SHARPE_OF(r - m)` | 對同範圍等權基準的資訊比率 |
 | `apx.TE` | `apx.VOL_OF(r - m)` | 年化追蹤誤差 |
 | `apx.EXCESS_ANN` | `apx.ANN_OF(r - m)` | 年化超額報酬 |
-| `apx.BETA` | `apx.BETA_OF(r, m)` | 對同範圍等權平均的 β |
+| `apx.BETA` | `apx.BETA_OF(r, m)` | 對同範圍等權基準的 β |
 | `apx.ALPHA_ANN` | `(mean(r) - apx.BETA * mean(m)) * 252` | 年化 α |
-| `apx.CORR_MKT` | `apx.CORR_OF(r, m)` | 與同範圍等權平均的相關 |
+| `apx.CORR_MKT` | `apx.CORR_OF(r, m)` | 與同範圍等權基準的相關 |
 | `apx.UP_CAPTURE` | `sum(filter(r, m > 0)) / sum(filter(m, m > 0))` | 上漲捕獲 |
 | `apx.DOWN_CAPTURE` | `sum(filter(r, m < 0)) / sum(filter(m, m < 0))` | 下跌捕獲 |
-| `apx.MKT_ANN` | `apx.ANN_OF(m)` | 同範圍等權平均的年化報酬 |
+| `apx.MKT_ANN` | `apx.ANN_OF(m)` | 同範圍等權基準的年化報酬 |
 | `apx.IC` | `ic_x1e4 / 1e4` | Rank IC 均值 |
 | `apx.IC_T` | `ic_t_x100 / 100` | IC 的 t 值 |
 | `apx.IC_POS` | `ic_days > 0 ? ic_pos_x1e4 / 1e4 : nan` | IC > 0 的比例 |
@@ -1796,9 +2040,9 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | `apx.BEAT_B_ANN` | `apx.ANN_RET - apx.B_ANN` | 策略年化 − 同期大盤年化（成本已扣；> 0 ＝ 贏大盤；不同於 `apx.EXCESS_B_ANN` 的逐日超額複利） |
 | `apx.ROLL_SHARPE_MIN` | `MIN(ROLL_MEAN(252, r) / ROLL_STD(252, r)) * SQRT(252)` | 滾動一年年化 Sharpe 的最小值 |
 | `apx.ROLL_RET_MIN` | `MIN(EXP(ROLL_SUM(252, LOG(1 + r)))) - 1` | 滾動一年報酬（複利）的最小值：任一年持有期最差 |
-| `apx.TOTAL` | `FLOOR((3 * cs_bp + 2 * ts_bp + 3 * novel_bp + 2 * short_bp) / 10)` | 合成分數（bp）：沒寫 `grid_by` 時各組照它排；`total_bp` 就是它的值 |
+| `apx.TOTAL` | `FLOOR((3 * cs_bp + 2 * ts_bp + 3 * novel_bp) / 8)` | 合成分數（bp）：沒寫 `grid_by` 時各組照它排；`total_bp` 就是它的值 |
 
-`m`（同範圍等權平均）與 `b`（大盤指數）是兩把不同的尺：`apx.IR`、`apx.BETA`、`apx.EXCESS_ANN` 對 `m`，`*_B` 對 `b`。跟任何一把尺比贏不贏，都是同一條：`apx.ANN_RET - apx.ANN_OF(尺) > 0`（`apx.BEAT_B_ANN` 就是尺＝`b` 的那一份）。
+`m`（同範圍等權基準）與 `b`（大盤指數）是兩把不同的尺：`apx.IR`、`apx.BETA`、`apx.EXCESS_ANN` 對 `m`，`*_B` 對 `b`。跟任何一把尺比贏不贏，都是同一條：`apx.ANN_RET - apx.ANN_OF(尺) > 0`（`apx.BEAT_B_ANN` 就是尺＝`b` 的那一份）。
 
 ### 11.3 一條門檻、一條排序
 
@@ -1809,7 +2053,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | 白話 | 寫法 |
 |---|---|
 | 月勝率至少六成 | `screen_gate="apx.MONTH_WIN >= 0.6"` |
-| 每一年都要贏同範圍等權平均 | `screen_gate="MIN(BY_SUM(year, r - m)) > 0"` |
+| 每一年都要贏同範圍等權基準 | `screen_gate="MIN(BY_SUM(year, r - m)) > 0"` |
 | 全期年化贏同期含息大盤 | `screen_gate="apx.BEAT_B_ANN > 0"` |
 | 七成以上的年份贏大盤指數 | `screen_gate="apx.YEARS_BEAT_B >= 0.7"` |
 | 對大盤的年化超額報酬至少 5% | `screen_gate="apx.EXCESS_B_ANN >= 0.05"` |
@@ -1951,7 +2195,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | `DROP_BOTTOM_HELD(run, k)` | 選股範圍 | 拿掉 run 裡賠最多的 k 檔重跑。等於 `!CS_TOPK(k, NEG(HELD_RET(run)))` |
 | `DROP_MOST_HELD(run, k)` | 選股範圍 | 拿掉 run 裡抱最久的 k 檔重跑。等於 `!CS_TOPK(k, HELD_DAYS(run))` |
 | `HELD_RET(run)`、`HELD_DAYS(run)` | 選股範圍條件裡的值 | run 每檔的持有報酬和（那條回測自己記在這檔上的每一段報酬加總：續抱日全日、隔天開盤成交日的隔夜或盤中段、觸價出場那一段；RATIO）、持有天數（收盤持有的天數，COUNT）。每檔一個值、每天相同，沒持有過＝0；不帶權重 |
-| `RETUNE(f)` | 分數 | 同一支公式、每個天數引數 ×f／100（往下取整）後重算的分數，在這次重跑的範圍裡排名。天數引數＝第 4 章標 N 的引數（日數、期數、`RWIN`／`EWIN`／`RWIN_PCT` 的期數）與 4.12 節的視窗 W；改完夾到那個算子的合法範圍（例 `ROLL_STD` 2..1,260、`EMA` 2..84、`RET_SKIP` 的 N 要大於 M），夾過的次數寫進檢驗紀錄 `clamped`。f 1..1000；`RETUNE(100)`＝不換 |
+| `RETUNE(f)` | 分數 | 同一支公式、每個天數引數 ×f／100（往下取整）後重算的分數，在這次重跑的範圍裡排名。天數引數＝第 4 章標 N 的引數（日數、期數、`RWIN_…`／`EWIN_…`／`RWIN_PCT` 的期數）與 4.12 節的視窗 W；改完夾到那個算子的合法範圍（例 `ROLL_STD` 2..1,260、`EMA` 2..84、`RET_SKIP` 的 N 要大於 M），夾過的次數寫進檢驗紀錄 `clamped`。f 1..1000；`RETUNE(100)`＝不換 |
 | `RETUNE_AT(i, f)` | 分數 | 只改第 i 個天數引數（0 起，照公式的文字順序；同一個子式出現幾次都只算一個）。`prog.n_windows`＝這支公式天數引數的個數 |
 | `SCORE_NOISE(k, amp_bp)` | 分數 | 名次加雜訊再選，等於 `SCORE(ADD(CS_PCT(score), MUL(amp_bp / 10000, NOISE(k))))`。雜訊只由（k、日、檔）決定，跟 `RANDOM_HALF`、`SHUFFLE`、`BOOTSTRAP` 同一套：重跑逐位相同、寫在哪份檢驗或哪個 run 都一樣，k 不同是另一份 |
 | `COST(算式)` | 成本 | 單邊成本（bp）換成算式的值；`cost` 代表原本的，例 `COST(cost * 3)`、`COST(cost * c.k)` |
@@ -2122,7 +2366,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | 自訂函數展開深度 | 128 層 |
 
 - 節點數在**展開到原子之後**算：自訂函數與文字層展開的保留函數（5.2）都展開；第 4 章標「保」的保留函數（`RET`、`CS_PCT`…）算一個節點。欄與常數也算；相同的子式只算一次。
-- 例：`MKT_MEAN(欄)` 展開後 4 個節點、`EW_INDEX(close)` 約 17 個。
+- 例：`MKT_MEAN(欄)` 展開後 4 個節點、`EW_INDEX(close)` 31 個。
 - 每支策略附複雜度數據（`complexity`：節點數、深度、帶參數算子數），列表、報告、比較都帶。
 - 超過時回 `APX_ENGINE_LIMIT`，訊息帶實際的節點數。
 
@@ -2136,8 +2380,8 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | 84 | `EMA`（暖機 3N−1） |
 | 756 | `SMOOTH` 的暖機步數 K |
 | 256 | 4.12 節的視窗 W |
-| 12 | `RWIN`、`RWIN_PCT` 的期數 k |
-| 20 | `EWIN` 的期數 k |
+| 12 | `RWIN_…`、`RWIN_PCT` 的期數 k |
+| 20 | `EWIN_…` 的期數 k |
 | 100 | `CS_QCUT` 的桶數、`CS_WINZ` 的 k、`WQUANT`、`GQUANT` 的 q |
 
 兩個參數的算子，每個參數各要放得進 16 位（第一個 0..65,535、第二個 0..32,767）。
@@ -2165,7 +2409,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 | 項 | 上限 |
 |---|---|
-| `CORR_GROUP`／`CORR_SEED` 的點數（lookback ÷ step） | 20..1,024（quant 0：20..500） |
+| `CORR_GROUP`／`CORR_SEED` 的點數（lookback ÷ step） | 20..1,024 |
 | `CORR_SEED` 的種子數 | 1..64 |
 | 選股範圍逐檔列的代號 | 20 檔（整條條件合計） |
 | 持股規則（`exit_when`、`keep_when`、`add_when`、`cut_when`）裡一段讀 `pos.*` 的算式 | 同時要記的中間值 ≤ 15 個（超過就拆成幾個比較用 `&&`、`\|\|` 接） |
@@ -2242,9 +2486,16 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | `APX_INVALID_ARGUMENT` | 三選一的換股參數給了兩個；`weight` 與 `weighting` 都給 | 持有滿 N 天寫 `exit_when="pos.days >= N"` |
 | `APX_INVALID_ARGUMENT` | `portfolio` 裡有不認得的鍵 | 回應列出全部合法的參數名；寫成別的系統的鍵名（`stop_loss`、`top_n`…）時說這件事在這裡的參數與例子 |
 | `APX_CHECK_E_SCORE_COND_TIMES` | 分數的根是「條件 × 數值」 | 回應附整條改好的 `MASK(條件, 數值)` |
-| `APX_CHECK_E_SCORE_ALL_INVALID` | 最後一年選股範圍內每一天都沒有任何一檔有分數 | 回應指出從哪一段開始沒值與改法：這張面板沒有的群層級 → 改成有的最上面那一層；欄沒資料；重置條件從不成立 → `SCANMAX(DAY_INDEX() < 1, x)`；`RWIN` 期數不夠 |
+| `APX_CHECK_E_SCORE_ALL_INVALID` | 最後一年選股範圍內每一天都沒有任何一檔有分數 | 回應指出從哪一段開始沒值與改法：這張面板沒有的群層級 → 改成有的最上面那一層；欄沒資料；重置條件從不成立 → `SCANMAX(DAY_INDEX() < 1, x)`；`RWIN_…` 期數不夠 |
 | `APX_CHECK_E_SCORE_RANK_TIES` | 分數含群內名次（`CS_PEER_RANK`、帶群的 `GRANK`、`GPCT`），每個抽樣日並列最高分的檔數都超過要選的檔數，又沒給 `tie_by` | 給 `portfolio.tie_by`（被排名的那個值）；`CS_PEER_RANK` 也可改 `CS_REL_PARENT(L, x)` |
 | `APX_CONFLICT` | 結果庫綁的選股範圍、期間、單檔上限或衍生欄清單跟這次不同 | 換庫名；回應附建議的庫名 |
+| `E_NAME_UNKNOWN` | `$名字` 在 `params`、`conditions`（與 `portfolio.grid`）都沒有；回應附最接近的三個名字 | 數字在 `params` 定義、條件在 `conditions` 定義，或改成已有的名字（2.9） |
+| `E_NAME_FORM` | 名字長相不對（大寫、中文、數字開頭、超過 32 字） | 換成說出它是什麼的英文名字（`ma_days`、`min_yield`、`pe_ok`） |
+| `E_NAME_TWICE` | 同一個名字寫了兩次（`params` 與 `conditions`，或其中一塊與 `portfolio.grid`） | 其中一個換名字；`grid` 那個搬進 `params` |
+| `E_NAME_UNUSED` | 名字寫了沒用到 | 刪掉，或寫進要用的那一欄 |
+| `E_PARAM_VALUE` | `params` 的值不是一個數字或要試的幾個值；`params` 不是物件 | 條件搬到 `conditions`；中間算出來的數值直接寫進用到它的地方；例 `20`、`[0.05, 0.1]` |
+| `E_COND_VALUE` | `conditions` 的值是數字、算出來是數值、引用了別的條件、或讀持股狀態；`conditions` 不是物件 | 數字搬到 `params`；數值加上比較；組合寫在 `universe`；持股狀態寫進 `portfolio.exit_when`／`keep_when` |
+| `APX_UNSUPPORTED` | 選股範圍用到有幾個要試的值的參數 | 一次一個值，各跑一次 |
 
 ### 14.3 篩選與檢驗
 
@@ -2320,7 +2571,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **R13　毛利率連續 3 季上升的，照最近一季上升幅度排**
 
 ```json
-{"formulas": ["MASK(RATIO(fund.gross, revenue) > RWIN(1, 0, RATIO(fund.gross, revenue)) && RWIN(1, 0, RATIO(fund.gross, revenue)) > RWIN(2, 0, RATIO(fund.gross, revenue)) && RWIN(2, 0, RATIO(fund.gross, revenue)) > RWIN(3, 0, RATIO(fund.gross, revenue)), RWIN(1, 7, RATIO(fund.gross, revenue)))"]}
+{"formulas": ["MASK(RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue)) && RWIN_LAG(2, RATIO(fund.gross, revenue)) > RWIN_LAG(3, RATIO(fund.gross, revenue)), RWIN_DIFF(1, RATIO(fund.gross, revenue)))"]}
 ```
 
 **R15　價值、品質、動能三個因子等權排名**
@@ -2384,7 +2635,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 ### 16.5 篩選與檢驗（F）
 
-**F04　每一年都要贏同範圍等權平均**
+**F04　每一年都要贏同範圍等權基準**
 
 ```json
 {"formulas": ["RET(60, close)"],
@@ -2423,7 +2674,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **W14　用「月營收年增」的相關性分群，群內比股價 20 日漲幅，只看跟群平均落差最大的**
 
 ```json
-{"formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
+{"formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
 ```
 
 **R17　自己組 14 日 RSI，越低越前**（先安裝 12.1 的 `user.local.RSI`）

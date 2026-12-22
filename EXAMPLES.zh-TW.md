@@ -60,7 +60,7 @@ VQL 做四件事，範例照這四件找：
 **U10　跟我給的三檔種子股，月營收年增序列相關性高的才選**
 
 ```json
-{"formulas": ["RET(60, close)"], "universe": "CORR_SEED({\"2330\", \"2454\", \"3711\"}, 1260, 126, 21, 1, 0, RWIN_PCT(12, revenue_m)) > 0.5"}
+{"formulas": ["RET(60, close)"], "universe": "CORR_SEED({\"2330\", \"2454\", \"3711\"}, 1260, 126, 21, RWIN_PCT(12, revenue_m)) > 0.5"}
 ```
 
 **U11　近一年最大跌幅小於 40% 的才選**
@@ -96,7 +96,7 @@ VQL 做四件事，範例照這四件找：
 **U19　月營收創一年新高之後 20 個交易日內的才選**
 
 ```json
-{"formulas": ["RET(60, close)"], "universe": "SINCE(EV_CHANGE(revenue_m) && revenue_m >= ROLL_MAX(250, revenue_m)) <= 20"}
+{"formulas": ["RET(60, close)"], "universe": "SINCE(EV_CHANGE(revenue_m) && revenue_m >= RWIN_MAX(12, revenue_m)) <= 20"}
 ```
 
 **U20　股價（當天看盤價）介於 50 元到 300 元之間的才選**
@@ -115,6 +115,36 @@ VQL 做四件事，範例照這四件找：
 
 ```json
 {"formulas": ["RET(60, close)"], "universe": "raw.close > VWAP(20)"}
+```
+
+**U23　近5日均線向上、成交量大於1,000張、近兩季毛利率連增、本益比小於20（每一條取名字）**
+
+```json
+{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "liquid": "volume / 1000 > $vol_lots", "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))", "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"}, "universe": "$ma_up && $liquid && $gm_up && $pe_ok"}
+```
+
+**U24　這四條裡至少三條成立就選：近5日均線向上、站上季線、成交量大於1,000張、本益比小於20**
+
+```json
+{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "above_ma60": "close > ROLL_MEAN(60, close)", "liquid": "volume / 1000 > $vol_lots", "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"}, "universe": "($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) + ($pe_ok ? 1 : 0) >= 3"}
+```
+
+**U51　收盤的 Z 分數剛向上突破 1.5 倍標準差那天才選**
+
+```json
+{"formulas": ["RET(60, close)"], "universe": "CROSS_UP(SIG_Z(20, 1.5, close), 0)"}
+```
+
+**U52　收盤剛站上 20 日均線之後 5 天內才選**
+
+```json
+{"formulas": ["RET(60, close)"], "universe": "SIG_WITHIN(5, SIG_START(close - ROLL_MEAN(20, close))) > 0"}
+```
+
+**U53　連續 3 天收在 20 日均線之上才選**
+
+```json
+{"formulas": ["RET(60, close)"], "universe": "SIG_HOLD(3, close > ROLL_MEAN(20, close), close < ROLL_MEAN(20, close)) > 0"}
 ```
 
 ## 排名
@@ -146,7 +176,7 @@ VQL 做四件事，範例照這四件找：
 **R05　上次月營收創 12 個月新高以來，股價最高點到今天的回落幅度，回落越少越前**
 
 ```json
-{"formulas": ["RATIO(close, SCANMAX(EV_CHANGE(revenue_m) && revenue_m >= ROLL_MAX(250, revenue_m), close))"]}
+{"formulas": ["RATIO(close, SCANMAX(EV_CHANGE(revenue_m) && revenue_m >= RWIN_MAX(12, revenue_m), close))"]}
 ```
 
 **R06　個股 20 日漲幅減掉同產業平均漲幅（個股對群的相對強度）**
@@ -176,7 +206,7 @@ VQL 做四件事，範例照這四件找：
 **R10　財報月（3、5、8、11 月）照盈餘成長排，其他月照 60 日動能排**
 
 ```json
-{"formulas": ["MONTH() in {3, 5, 8, 11} ? CS_PCT(FN_EGROW(252, eps)) : CS_PCT(RET(60, close))"]}
+{"formulas": ["MONTH() in {3, 5, 8, 11} ? CS_PCT(RWIN_PCT(4, eps)) : CS_PCT(RET(60, close))"]}
 ```
 
 **R11　每月前 5 個交易日用短線反轉，其他日子用 20 日動能**
@@ -194,7 +224,7 @@ VQL 做四件事，範例照這四件找：
 **R13　毛利率連續 3 季上升的，照最近一季上升幅度排**
 
 ```json
-{"formulas": ["MASK(RATIO(fund.gross, revenue) > RWIN(1, 0, RATIO(fund.gross, revenue)) && RWIN(1, 0, RATIO(fund.gross, revenue)) > RWIN(2, 0, RATIO(fund.gross, revenue)) && RWIN(2, 0, RATIO(fund.gross, revenue)) > RWIN(3, 0, RATIO(fund.gross, revenue)), RWIN(1, 7, RATIO(fund.gross, revenue)))"]}
+{"formulas": ["MASK(RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue)) && RWIN_LAG(2, RATIO(fund.gross, revenue)) > RWIN_LAG(3, RATIO(fund.gross, revenue)), RWIN_DIFF(1, RATIO(fund.gross, revenue)))"]}
 ```
 
 **R14　營收年增的產業內百分位，減掉股價年漲幅的產業內百分位（基本面跑贏股價）**
@@ -296,7 +326,7 @@ VQL 做四件事，範例照這四件找：
 **R32　動能的回看天數各試一次：半年（126 天）和一年（252 天），都跳過最近一個月**
 
 ```json
-{"formulas": ["RET_SKIP($n, 21, close)"], "portfolio": {"grid": {"n": [126, 252]}}}
+{"formulas": ["RET_SKIP($n, 21, close)"], "params": {"n": [126, 252]}}
 ```
 
 **R33　自己組 MACD 柱（12、26、9），柱子佔股價越大越前**
@@ -848,7 +878,7 @@ VQL 做四件事，範例照這四件找：
 **W03　跟三檔種子股的營收年增相關性高、但股價相關性低的股票**
 
 ```json
-{"formulas": ["MASK(CORR_SEED({\"2330\", \"2454\", \"3711\"}, 1260, 126, 21, 1, 0, RWIN_PCT(12, revenue_m)) > 0.5, NEG(CORR_SEED({\"2330\", \"2454\", \"3711\"}, 252, 21, 1, 0, 0, RET(1, close))))"]}
+{"formulas": ["MASK(CORR_SEED({\"2330\", \"2454\", \"3711\"}, 1260, 126, 21, RWIN_PCT(12, revenue_m)) > 0.5, NEG(CORR_SEED({\"2330\", \"2454\", \"3711\"}, 252, 21, 1, RET(1, close))))"]}
 ```
 
 **W04　每月 13 號剛好是星期五就全部出清（那天曝險 0）**
@@ -914,13 +944,13 @@ VQL 做四件事，範例照這四件找：
 **W14　用「月營收年增」的相關性分群，群內比股價 20 日漲幅，只看跟群平均漲幅落差最大的**
 
 ```json
-{"formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
+{"formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
 ```
 
 **W15　最近 4 次季報公布當天，平均反應（當天漲幅）最大的股票**
 
 ```json
-{"formulas": ["EWIN(4, 2, EV_CHANGE(revenue), RET(1, close))"]}
+{"formulas": ["EWIN_MEAN(4, EV_CHANGE(revenue), RET(1, close))"]}
 ```
 
 **W16　60 日動能的名次加 5% 雜訊後還選得出來的股票（同一份種子重跑結果不變）**

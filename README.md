@@ -16,7 +16,7 @@ This repository publishes the language specification and the example library so 
 | `EXAMPLES.en.md`, `EXAMPLES.zh-TW.md` | people | the example library: plain words → complete arguments that produce a plan as is |
 | `examples.json` | machines | the same example library (`vql.examples.v1`: id, zh, en, args, definitions) |
 
-This repository: <https://github.com/valynox/vql>. The AI edition as one plain-text file: <https://raw.githubusercontent.com/valynox/vql/main/vql.txt>.
+This repository: <https://github.com/valynox/vql>. The AI edition as one plain-text file: <https://valticker.com/vql/vql.txt> (also <https://raw.githubusercontent.com/valynox/vql/main/vql.txt>).
 
 ## Using VQL
 
@@ -53,7 +53,7 @@ VQL 是 [ValTicker](https://valticker.com) 的選股策略語言：一門語言�
 | `EXAMPLES.zh-TW.md`、`EXAMPLES.en.md` | 人 | 範例庫：白話 → 照抄就能出計畫的完整引數 |
 | `examples.json` | 機器 | 同一份範例庫（`vql.examples.v1`：id、zh、en、args、definitions） |
 
-這個 repo：<https://github.com/valynox/vql>。給 AI 的純文字版（一個檔）：<https://raw.githubusercontent.com/valynox/vql/main/vql.txt>。
+這個 repo：<https://github.com/valynox/vql>。給 AI 的純文字版（一個檔）：<https://valticker.com/vql/vql.txt>（也在 <https://raw.githubusercontent.com/valynox/vql/main/vql.txt>）。
 
 ## 怎麼用
 
