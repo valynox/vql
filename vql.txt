@@ -1,5 +1,5 @@
 VQL (Valynox Quant Language) reference for AI authors. Plain text.
-VQL is the stock-selection language of AlphaPrime Stocks. A person speaks plain words; you write VQL and pass it through MCP:
+VQL is the stock-selection language of ValTicker. A person speaks plain words; you write VQL and pass it through MCP:
 score formulas -> stock_backtest formulas; stock pool -> universe; exits -> exit_when / keep_when / grid; other backtest and screening arguments (portfolio, screen_gate, checks, check_params) -> advanced. Look things up with stock_formula_help (topic=noun query=<plain words> returns a ready formula).
 Human editions: VQL.zh-TW.md, VQL.en.md. Example library (plain words -> formula): examples.json.
 Every token you emit (operator names, column keys, units, argument names, error codes) is ASCII; users speak Chinese, so recipes keep the Chinese phrase as the key (白話 -> form).

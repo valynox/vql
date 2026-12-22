@@ -1,6 +1,6 @@
 # Valynox Quant Language（VQL）說明
 
-- VQL 是 AlphaPrime Stocks 的選股策略語言：一門語言寫分數公式、選股範圍、回測規則、篩選與檢驗。作者通常是 AI——人講白話，AI 經 MCP 寫成 VQL。
+- VQL 是 ValTicker 的選股策略語言：一門語言寫分數公式、選股範圍、回測規則、篩選與檢驗。作者通常是 AI——人講白話，AI 經 MCP 寫成 VQL。
 - 同一份內容另有英文版 `VQL.en.md`、給 AI 讀的純文字版 `vql.txt`，以及白話 → 寫法的範例庫 `EXAMPLES.zh-TW.md`（機器讀的 `examples.json`）。
 - 這份只寫現在能用的寫法；文中的例子都過了 plan（只驗寫法、不開跑）。
 - 在 MCP 裡：分數公式放 `stock_backtest` 的 `formulas`，選股範圍放 `universe`，出場放 `exit_when`／`keep_when`／`grid`，其餘回測與篩選參數（`portfolio`、`screen_gate`、`checks`、`check_params`…）放 `advanced`；查寫法用 `stock_formula_help`。
@@ -13,7 +13,7 @@
 
 ### 1.1 設計初衷
 
-Valynox Quant Language（VQL）是 AlphaPrime Stocks 的策略語言。作者是 AI，全部透過 MCP 寫；人講白話，AI 把白話寫成 VQL。
+Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，全部透過 MCP 寫；人講白話，AI 把白話寫成 VQL。
 
 設計初衷：**要寫得出各式各樣、連很奇怪的選股策略**。所以語言只給最基本的原子與算子，所有策略都由它們組成。由此而來的三條規矩：
 

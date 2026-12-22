@@ -1,6 +1,6 @@
 # Valynox Quant Language (VQL)
 
-- VQL is the stock-selection language of AlphaPrime Stocks: one language for score formulas, stock pools, backtest rules, screening and checks. The author is usually an AI: a person speaks plain words, and the AI writes VQL through MCP.
+- VQL is the stock-selection language of ValTicker: one language for score formulas, stock pools, backtest rules, screening and checks. The author is usually an AI: a person speaks plain words, and the AI writes VQL through MCP.
 - The same content exists as a Traditional Chinese edition `VQL.zh-TW.md`, a plain-text edition for AI readers `vql.txt`, and an example library from plain words to formulas `EXAMPLES.en.md` (machine-readable `examples.json`).
 - Only forms that work today are described; every example in the text passes plan (the form is checked, nothing is run).
 - In MCP: score formulas go in `formulas` of `stock_backtest`, the stock pool in `universe`, exits in `exit_when` / `keep_when` / `grid`, other backtest and screening arguments (`portfolio`, `screen_gate`, `checks`, `check_params`...) in `advanced`; look forms up with `stock_formula_help`.
@@ -13,7 +13,7 @@ Contents: 1 What VQL is | 2 Grammar | 3 Values and units | 4 All operators | 5 R
 
 ### 1.1 Design intent
 
-Valynox Quant Language (VQL) is the strategy language of AlphaPrime Stocks. Its author is an AI, working entirely through MCP: people speak in plain words and the AI writes VQL.
+Valynox Quant Language (VQL) is the strategy language of ValTicker. Its author is an AI, working entirely through MCP: people speak in plain words and the AI writes VQL.
 
 The design intent: **every kind of stock-selection strategy must be writable, including very odd ones.** The language therefore offers only the most basic atoms and operators; every strategy is composed from them. Three rules follow:
 

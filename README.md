@@ -1,8 +1,8 @@
 # VQL — Valynox Quant Language
 
-**AlphaPrime Stocks: <https://alphaprime.trading>**
+**ValTicker: <https://valticker.com>**
 
-VQL is the stock-selection language of [AlphaPrime Stocks](https://alphaprime.trading). One language writes score formulas, stock pools, backtest rules, screening and checks. The author is usually an AI: a person describes a strategy in plain words, and the AI writes it in VQL through MCP.
+VQL is the stock-selection language of [ValTicker](https://valticker.com). One language writes score formulas, stock pools, backtest rules, screening and checks. The author is usually an AI: a person describes a strategy in plain words, and the AI writes it in VQL through MCP.
 
 This repository publishes the language specification and the example library so that any AI model (and any person) can learn to write VQL.
 
@@ -20,9 +20,9 @@ This repository: <https://github.com/valynox/vql>. The AI edition as one plain-t
 
 ## Using VQL
 
-- Start at <https://alphaprime.trading>: connect AlphaPrime Stocks to your AI, then describe the strategy in plain words.
+- Start at <https://valticker.com>: connect ValTicker to your AI, then describe the strategy in plain words.
 - To teach any AI the language itself, point it at `vql.txt` (or this repository).
-- In AlphaPrime Stocks, the MCP server is `https://alphaprime.trading/stocks/mcp`. Score formulas go in `formulas` of `stock_backtest`, the stock pool in `universe`; `stock_formula_help` looks up forms and validates definitions.
+- In ValTicker, the MCP server is `https://valticker.com/stocks/mcp`. Score formulas go in `formulas` of the `backtest` tool, the stock pool in `universe`; its `help` argument looks up how to write a condition.
 - Every example in the library passes plan: the form is checked, nothing is run.
 
 ## What is not here
@@ -37,9 +37,9 @@ Copyright (c) 2026 VALYNOX CO., LTD. The specification and the examples are lice
 
 # VQL（Valynox Quant Language）
 
-**AlphaPrime Stocks 官網：<https://alphaprime.trading>**
+**ValTicker 官網：<https://valticker.com>**
 
-VQL 是 [AlphaPrime Stocks](https://alphaprime.trading) 的選股策略語言：一門語言寫分數公式、選股範圍、回測規則、篩選與檢驗。作者通常是 AI——人用白話講策略，AI 經 MCP 寫成 VQL。
+VQL 是 [ValTicker](https://valticker.com) 的選股策略語言：一門語言寫分數公式、選股範圍、回測規則、篩選與檢驗。作者通常是 AI——人用白話講策略，AI 經 MCP 寫成 VQL。
 
 這個 repo 公開語言規格與範例庫，讓任何 AI 模型（和任何人）都學得會寫 VQL。
 
@@ -57,9 +57,9 @@ VQL 是 [AlphaPrime Stocks](https://alphaprime.trading) 的選股策略語言：
 
 ## 怎麼用
 
-- 從官網 <https://alphaprime.trading> 開始：把 AlphaPrime Stocks 接到你的 AI，再用白話講策略。
+- 從官網 <https://valticker.com> 開始：把 ValTicker 接到你的 AI，再用白話講策略。
 - 想讓任何 AI 學會這門語言本身，讓它讀 `vql.txt`（或這個 repo）。
-- 在 AlphaPrime Stocks 裡，MCP 網址是 `https://alphaprime.trading/stocks/mcp`。分數公式放 `stock_backtest` 的 `formulas`，選股範圍放 `universe`；查寫法、驗自訂定義用 `stock_formula_help`。
+- 在 ValTicker 裡，MCP 網址是 `https://valticker.com/stocks/mcp`。分數公式放 `backtest` 工具的 `formulas`，選股範圍放 `universe`；查寫法用它的 `help`。
 - 範例庫每一題都過了 plan（只驗寫法、不開跑）。
 
 ## 這裡沒有的
