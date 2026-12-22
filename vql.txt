@@ -1,16 +1,16 @@
 VQL (Valynox Quant Language) reference for AI authors. Plain text.
 VQL is the stock-selection language of ValTicker. A person speaks plain words; you write VQL and pass it through MCP:
-score formulas -> stock_backtest formulas; stock pool -> universe; exits -> exit_when / keep_when / grid; other backtest and screening arguments (portfolio, screen_gate, checks, check_params) -> advanced. Look things up with stock_formula_help (topic=noun query=<plain words> returns a ready formula).
+score formulas -> backtest formulas; stock pool -> universe; exits -> exit_when / keep_when / grid; other backtest and screening arguments (portfolio, screen_gate, checks, check_params) -> advanced. Look things up with backtest help="guide" (topic=noun query=<plain words> returns a ready formula).
 Human editions: VQL.zh-TW.md, VQL.en.md. Example library (plain words -> formula): examples.json.
 Every token you emit (operator names, column keys, units, argument names, error codes) is ASCII; users speak Chinese, so recipes keep the Chinese phrase as the key (白話 -> form).
 Conventions: X = any numeric unit (not BOOL, not CODE). lb+N = adds N days of warm-up. Section 15 lists what is NOT writable yet; everything else compiles.
 
 1. Model
 
-- One grammar, four jobs: search (score formulas, higher ranks first; `formulas`, `trees_from`, section 10), backtest (`portfolio={...}`), screening (`screen_*`, metrics, section 11), checks (`checks`, `apx.check.v1`, section 11).
-- Three name layers: atom (`LAG`, `WSUM`, `GT`), reserved function (built from atoms; `RET` = `apx.RET`), user function (`user.<author>.NAME`, stored with `my_stock_strategies_change action=install`).
+- One grammar, four jobs: score (score formulas, higher ranks first; `formulas`, section 10), backtest (`portfolio={...}`), screening (`screen_*`, metrics, section 11), checks (`checks`, `apx.check.v1`, section 11).
+- Three name layers: atom (`LAG`, `WSUM`, `GT`), reserved function (built from atoms; `RET` = `apx.RET`), user function (`user.<author>.NAME`).
 - Data (obtained from outside, one set per market) is not a layer of computation: columns (section 7), the parent id `PARENT_ID(L)`, the dates `EPOCH_DAY()` and `DAY_INDEX()`, and 5 derived financial ratios (section 7, `FN_EP` etc.; noun list level `data`).
-- Markets (`market=TW` Taiwan, `market=US` United States): every operator and function means the same in every market; only data differs. A formula runs in market m iff every leaf it uses exists in m: columns (section 7), code values (`symbol`, `market`, `industry`), class nouns (section 8), the industry level `PARENT_ID(1)` / level 1 (exist where the market has industry codes: `stock_formula_help topic=universe market=...`). Write the generic name where one exists (main index `mkt.idx`, total return `mkt.idx_tr`). Costs, price limits, filing deadlines and currency follow each stock's market (section 9); formulas never write them.
+- Markets (`market=TW` Taiwan, `market=US` United States): every operator and function means the same in every market; only data differs. A formula runs in market m iff every leaf it uses exists in m: columns (section 7), code values (`symbol`, `market`, `industry`), class nouns (section 8), the industry level `PARENT_ID(1)` / level 1 (exist where the market has industry codes: `backtest help="universe"`). Write the generic name where one exists (main index `mkt.idx`, total return `mkt.idx_tr`). Costs, price limits, filing deadlines and currency follow each stock's market (section 9); formulas never write them.
 - No technical-indicator operators (RSI, MACD, Bollinger): build them from atoms as user functions.
 - No node-count rule; one technical limit (section 13). Sectors/themes = correlation baskets (section 6, every market) or class nouns `cls.NAME()` (section 8, where the market has industry codes), never a hand-made list.
 - Values in generation / backtest / stock pool: i64 fixed point, bit-identical every run.
@@ -37,7 +37,7 @@ Precedence low to high: `?:` < `||` < `&&` < `== !=` < `> < >= <= in` < `+ -` < 
 
 Constants: `0.5:RATIO`, `20:DAYS`, `1:COUNT`, `0:PRICE`. A number without a unit takes the other side's unit (`close > 100`, `close / LAG(20, close) > 1.1`, `CLIP(close, 10, 100)`, `close + LAG(1, 5)`); as a bare multiplier or divisor it is RATIO. Scientific notation works (`5e9`). Large constants: 7 significant digits x 10^0..12.
 
-Label columns, one classification each (unit CODE): `industry`, `market`, `common`, `symbol`: only `==`, `!=`, `in {...}`, or a group key. Values are the market's own codes: TW `market in {TW, TWO}` (listed, OTC), `symbol in {"2330", "2317"}`, `industry in {24, 28}`; US `market in {XNAS, XNYS}` (XNAS Nasdaq, XNYS NYSE, XASE NYSE American, ARCX NYSE Arca, BATS Cboe BZX), `symbol in {"AAPL", "MSFT"}`; `industry` = that market's industry codes (`stock_formula_help topic=universe`). Accepted in conditions and in score formulas (there it becomes a BOOL column, part of the library identity). As a group key `industry` = level 1 everywhere (`GSUM(industry, x)` = `GSUM(1, x)`, one tree); `market` / `common` / `symbol` are group keys by name too (`GSUM(market, x)`, `GTOP(3, market, x)`; in a score formula a CODE column, part of the library identity). Where the market's data has the column: `sector`, `subindustry`, `sectype`, `hq_country`, written like `industry` (`sector == code`, `in {...}`, group key `GTOP(3, sector, x)`; which ones and their codes: `stock_formula_help topic=universe`); a market without that data answers that it has no such classification (TW and US: none of the four yet). `country` = level 3, no data yet.
+Label columns, one classification each (unit CODE): `industry`, `market`, `common`, `symbol`: only `==`, `!=`, `in {...}`, or a group key. Values are the market's own codes: TW `market in {TW, TWO}` (listed, OTC), `symbol in {"2330", "2317"}`, `industry in {24, 28}`; US `market in {XNAS, XNYS}` (XNAS Nasdaq, XNYS NYSE, XASE NYSE American, ARCX NYSE Arca, BATS Cboe BZX), `symbol in {"AAPL", "MSFT"}`; `industry` = that market's industry codes (`backtest help="universe"`). Accepted in conditions and in score formulas (there it becomes a BOOL column, part of the library identity). As a group key `industry` = level 1 everywhere (`GSUM(industry, x)` = `GSUM(1, x)`, one tree); `market` / `common` / `symbol` are group keys by name too (`GSUM(market, x)`, `GTOP(3, market, x)`; in a score formula a CODE column, part of the library identity). Where the market's data has the column: `sector`, `subindustry`, `sectype`, `hq_country`, written like `industry` (`sector == code`, `in {...}`, group key `GTOP(3, sector, x)`; which ones and their codes: `backtest help="universe"`); a market without that data answers that it has no such classification (TW and US: none of the four yet). `country` = level 3, no data yet.
 
 Aliases: `DIV` = `RATIO`, `WMAX` = `ROLL_MAX`, `WMIN` = `ROLL_MIN`, `apx.NAME` = `NAME`. `GSUM|GCOUNT|GRANK|GMAX|GMIN|GSTD(first, x)`: `first` an integer without a unit = level; anything else = group key (prints as `GSUM_BY` ...).
 
@@ -189,7 +189,7 @@ FN_GM_CHG(N,gross,revenue) r               FN_DY(N,dps,price) r N1..252  first i
 Calendar: `MONTH()` 1..12, `WEEKDAY()` 0..6 (0 Monday), `MDAY()` 1..31, `YEAR()`, all COUNT (atoms); data: `EPOCH_DAY()` DAYS since 1970-01-01 (calendar days); `DAY_INDEX()` DAYS, 0 on the first panel day.
 Noise: `NOISE(k)` k 0..65535 -> RATIO uniform in [-1, 1], always valid, fixed by (check seed, k, day, stock); same check reruns bit for bit; outside a check seed 0. Score noise: `ADD(CS_PCT(score), MUL(0.05, NOISE(k)))`.
 
-Algorithmic (62, all atoms): `NAME(W, a[, b])` or with a threshold `NAME(W, level, a[, b])`; W 2..256; `level` in hundredths (80 = 0.8). Output: fx = RATIO, int = COUNT, pm = COUNT -1/0/1, flag = BOOL (wrap in `MASK`). Two inputs marked `2`; threshold marked `L`.
+Sequence patterns (62, all atoms): `NAME(W, a[, b])` or with a threshold `NAME(W, level, a[, b])`; W 2..256; `level` in hundredths (80 = 0.8). Output: fx = RATIO, int = COUNT, pm = COUNT -1/0/1, flag = BOOL (wrap in `MASK`). Two inputs marked `2`; threshold marked `L`.
 
 LZ complexity: LZ_C_DIFF fx | LZ_C_SIGN fx | LZ_C_MED fx | LZ_C_JOINT 2 fx | LZ_N_DIFF int | LZ_N_SIGN int | LZ_N_MED int | LZ_N_JOINT 2 int | LZ_GAP 2 fx
   LZ_ORDERED_DIFF L pm | LZ_ORDERED_SIGN L pm | LZ_ORDERED_JOINT 2 L pm | LZ_ORDERED_X 2 L pm
@@ -201,7 +201,7 @@ Entropy:       ENT_DIFF3 fx | ENT_SIGN3 fx | ENT_JOINT6 2 fx
 Visibility:    VG_IRREV fx | VG_IRREV_SKEW fx | VG_DEGREE fx | VG_DEGREE_BIAS fx | VG_LAMBDA fx | VG_REACH_DIFF int | VG_SPAN_MEAN fx
   VG_REGIME pm | VG_REACH pm | VG_HUB pm | VG_FULL_REACH pm | VG_IRREV_SIDE pm | VG_STACK pm | VG_SPAN pm | VG_LINK_BREAK flag | VG_LONE pm | VG_EXTREME pm | VG_TILT pm | VG_L1 int
 
-Meanings: `stock_formula_help topic=noun name=<NAME>`. E.g. `NEG(LZ_C_DIFF(60, close))`, `MUL(LZ_ORDERED_DIFF(60, 80, close), RET(20, close))`, `MASK(LZ_LEADS_DIFF(60, 80, close, volume), RET(20, close))`.
+Meanings: `backtest help="<NAME>"`. E.g. `NEG(LZ_C_DIFF(60, close))`, `MUL(LZ_ORDERED_DIFF(60, 80, close), RET(20, close))`, `MASK(LZ_LEADS_DIFF(60, 80, close, volume), RET(20, close))`.
 
 `STATESCAN(x, up, lo)` (three inputs, same numeric unit -> X): per symbol along days; first day = up (state up); up: x < prev -> down, value lo, else max(prev, up); down mirrors (x > prev -> up, value up, else min(prev, lo)); any input invalid -> invalid, restart. Trailing stop: `STATESCAN(close, ROLL_MAX(20, close) * 0.9, ROLL_MIN(20, close) * 1.1)`. `SELECT(c,a,b)` r -> write `c ? a : b`; four-input `REC2` not accepted (`APX_UNSUPPORTED`).
 
@@ -306,11 +306,11 @@ CORR_SEED({"2330", ...}[, lookback[, every[, step[, quant[, how]]]]], <formula>)
 
 Prefixes: none (price/volume, common fundamentals and flows: `open high low close volume eps revenue net_income equity assets shares revenue_m dps foreign_net trust_net dealer_net margin_bal short_bal`), `raw.` exchange prices and limits (unadjusted), `px.` (`px.turnover` traded value, `px.turnover_rate`), `fund.` (`fund.mktcap`, statement items), `mkt.` / `idx.` / `etf.` market level (same value for every stock; write `mkt.idx` / `mkt.idx_tr` = the market's main index / its total return: TW `idx.taiex` `idx.taiex_tr`, US `idx.spx` `idx.spx_tr` (S&P 500); same column, bit-identical; a panel without it: compile error naming the aliases), `list.`, `cal.`, `sym.code_num`, `news.`, `tdcc_`, `dt_`, `sbl_`.
 
-TW only (Taiwan exchange data): flows `foreign_net trust_net dealer_net govbank_net`, margin / short / lending `margin_* short_bal sbl_* foreign_shares foreign_ratio unres_loan_bal`, brokers `brk.* top15_*`, `tdcc_*`, `dt_*`, `revenue_m`, `news.*`, limits `raw.limit_up raw.limit_down raw.ref_price`, exchange daily `per pbr div_yield mkt_value`, flags `full_delivery disposition attention`, `idx.tpex*`. Columns per market: `stock_formula_help topic=column market=US`.
+TW only (Taiwan exchange data): flows `foreign_net trust_net dealer_net govbank_net`, margin / short / lending `margin_* short_bal sbl_* foreign_shares foreign_ratio unres_loan_bal`, brokers `brk.* top15_*`, `tdcc_*`, `dt_*`, `revenue_m`, `news.*`, limits `raw.limit_up raw.limit_down raw.ref_price`, exchange daily `per pbr div_yield mkt_value`, flags `full_delivery disposition attention`, `idx.tpex*`. Columns per market: `backtest help="column"`.
 
 Computed data (recipes, no inputs): `fund.mktcap`=`MUL(raw.close, shares)`, `px.turnover`=`MUL(raw.close, volume)`, `px.turnover_rate`=`RATIO(volume, shares)`. Write the name; no such column on the panel = the recipe's tree (same values); recipe columns missing too = unknown-column error listing them.
 
-Look up: `stock_formula_help topic=column [market=<TW|US>] [query=<words>] [name=<key>]`, `stock_formula_help topic=column`, `stock_formula_help topic=column`. A plan switches panel automatically when a formula needs columns the given panel lacks.
+Look up: `backtest help="column: <words or key>"`. A plan switches panel automatically when a formula needs columns the given panel lacks.
 
 Timing (cells already hold what is visible after that day's close; never handle publication dates yourself):
 
@@ -334,9 +334,9 @@ FN_ACCRUAL(N,accrual,assets) accrual ratio, N1..252: 4*a / mean(assets today, N 
 
 8. Stock pool
 
-`stock_backtest universe="<BOOL per day and stock>"`. Invalid cells (warm-up included) are out. Cross-section members inside the condition = the pool before the filter. One library = one pool. Omitted = all common stocks (`common_only` default true); US also adds `apx.MIN_PRICE(5)` after the frame (stated MIN_PRICE wins, `apx.MIN_PRICE(0)` = include penny stocks; a pool that only names symbols gets nothing added). Do not add other conditions the user did not state (no default liquidity or listing-age filter). At most 20 listed symbols; beyond that use a class noun or a seed basket.
+`backtest universe="<BOOL per day and stock>"`. Invalid cells (warm-up included) are out. Cross-section members inside the condition = the pool before the filter. One library = one pool. Omitted = all common stocks (`common_only` default true); US also adds `apx.MIN_PRICE(5)` after the frame (stated MIN_PRICE wins, `apx.MIN_PRICE(0)` = include penny stocks; a pool that only names symbols gets nothing added). Do not add other conditions the user did not state (no default liquidity or listing-age filter). At most 20 listed symbols; beyond that use a class noun or a seed basket.
 
-Class nouns (conditions only; defined on each market's industry codes, usable where that market has them, list: `stock_formula_help topic=universe`; otherwise a correlation basket, section 6): `cls.FIN() cls.SEMI() cls.TECH() cls.COMM() cls.HEALTH() cls.STAPLES() cls.DISCR() cls.INDU() cls.MATER() cls.ENERGY() cls.UTIL() cls.REALTY() cls.SHIPPING() cls.STEEL() cls.PLASTIC() cls.ECOMP() cls.PC() cls.OPTO() cls.BIO() cls.CONSTR() cls.GREEN()`; US has the first 12 (GICS sectors, `cls.SEMI()` = 453010), the rest are TW only. Exclude: `!cls.FIN()`. No industry = neither `cls.X()` nor `!cls.X()`; to keep them: `FILL(!cls.FIN(), 1:BOOL)`.
+Class nouns (conditions only; defined on each market's industry codes, usable where that market has them, list: `backtest help="universe"`; otherwise a correlation basket, section 6): `cls.FIN() cls.SEMI() cls.TECH() cls.COMM() cls.HEALTH() cls.STAPLES() cls.DISCR() cls.INDU() cls.MATER() cls.ENERGY() cls.UTIL() cls.REALTY() cls.SHIPPING() cls.STEEL() cls.PLASTIC() cls.ECOMP() cls.PC() cls.OPTO() cls.BIO() cls.CONSTR() cls.GREEN()`; US has the first 12 (GICS sectors, `cls.SEMI()` = 453010), the rest are TW only. Exclude: `!cls.FIN()`. No industry = neither `cls.X()` nor `!cls.X()`; to keep them: `FILL(!cls.FIN(), 1:BOOL)`.
 
 `universe` vs `portfolio.hold`: `universe` ranks only inside the pool; `hold` ranks on the whole market and only buys/holds names that pass.
 
@@ -400,7 +400,7 @@ contribution_every month|rebalance   default month
 - Between rebalances each stock is bought and held (weights drift with prices); weights reset to target only on rebalance and size-fill days (exposure changes and exits leave the rest drifting; exits become cash). Same definition as the per-share account.
 - No price on a day (halt, delisting): that day's return counts 0 and the stock stays held; it leaves at the next rebalance (or when its `hold_days` slice expires) at the last price.
 - Selection: candidates = in pool, score valid, pass `hold`; top `max_positions` by exact rank (one distinct position per stock per day): larger score -> larger `tie_by` (missing last) -> larger `mix64((entity_id<<32)^day)` -> smaller stock index. Never depends on codes or column order. With massive ties (bucket numbers, percentile inside a group) the shuffle picks: use continuous scores or give `tie_by`. `CS_PCT` / `pos.rank` ignore `tie_by`.
-- Period (top-level `stock_backtest`): `backtest_from` / `backtest_to` (`YYYY-MM-DD`, `YYYY-MM`, `YYYY`) or `backtest_years`; earlier data only warms up; one library = one period.
+- Period (top-level `backtest`): `backtest_from` / `backtest_to` (`YYYY-MM-DD`, `YYYY-MM`, `YYYY`) or `backtest_years`; earlier data only warms up; one library = one period.
 
 每月第一個交易日換股            {"rebalance_when":"MONTH_START()"}
 每季換股                        {"rebalance_when":"QUARTER_START()"}
@@ -441,8 +441,8 @@ contribution_every month|rebalance   default month
 400 萬分 10 檔、零股            {"max_positions":10,"initial_capital":4000000,"lot":"odd","min_fee":20}
 每月定期投入 5,000 元           {"initial_capital":5000,"contribution":5000,"contribution_every":"month","lot":"odd"}
 停損停利幫我試幾組              {"exit_when":"pos.ret <= -$stop || pos.ret >= $take","grid":{"stop":[0.05,0.08,0.1],"take":[0.15,0.2,0.3]}}
-回落幾 % 出場讓系統找           {"exit_when":"pos.drawdown >= $dd","grid":{"dd":{"from":0.06,"to":0.14,"step":0.02}}}
-盤中停損幅度讓系統試           {"exit_below":"pos.entry * $floor","grid":{"floor":[0.9,0.92,0.95]}}
+回落幾 % 出場各試一次           {"exit_when":"pos.drawdown >= $dd","grid":{"dd":{"from":0.06,"to":0.14,"step":0.02}}}
+盤中停損幅度各試一次           {"exit_below":"pos.entry * $floor","grid":{"floor":[0.9,0.92,0.95]}}
 
 Backtest rules as formulas (the arguments above are shorthand; plan maps these back, bit-identical):
 
@@ -466,19 +466,13 @@ env args stay     initial_capital contribution contribution_every lot min_fee lo
 
 e.g. B12c `{"rebalance_when":"apx.EVERY(21)","weight":"apx.SHARE(apx.PICK(10, false), 1) * !(pos.held && FILL(pos.drawdown >= 0.1, false)) * FILL(pos.size * (1 - 0.5 * (pos.ret >= 0.2 && !FILL(LAG(1, pos.ret >= 0.2), false) && !apx.EVERY(21))), 1)"}`
 
-10. Search
+10. Formulas and values to try
 
-`trees_from`: `formulas` (`formulas=[...]`, each validated at plan), `nouns` (`nouns=[{"name":"user.me.N","bind":{"x":"close"},"grid":{"n":[60,120]}}]`, at most 20000 combinations), `sample` (random generation; `trees`, `seed`, `rounds` 1..1000).
+Numbers to try inside a formula: write `$name`, values in the one `grid` (`portfolio.grid`): `formulas=["RET_SKIP($n, 21, close)"]`, `grid {"n":[126,252]}` = the two trees written directly (same identity). A name in a formula -> one tree per value; a name in hold / exposure / weight / exit_when / keep_when / exit_below / exit_above / sizing -> variants of each tree. `{"formulas":["RET($n, close)"],"portfolio":{"exit_when":"pos.ret <= -$stop","grid":{"n":[60,120],"stop":[0.08,0.1]}}}` = 2 trees x 2 variants. Same name on both sides -> `E_GRID_SHARED`. Formula names: <= 256 values each, <= 20000 trees, window lengths OK. Plan: `effective.formula_grid`.
 
-Numbers to try inside a formula: write `$name`, values in the one `grid` (`portfolio.grid`): `formulas=["RET_SKIP($n, 21, close)"]`, `grid {"n":[126,252]}` = the two trees written directly (same identity; `nouns` is sugar for it). A name in a formula -> one tree per value; a name in hold / exposure / weight / exit_when / keep_when / exit_below / exit_above / sizing -> variants of each tree. `{"formulas":["RET($n, close)"],"portfolio":{"exit_when":"pos.ret <= -$stop","grid":{"n":[60,120],"stop":[0.08,0.1]}}}` = 2 trees x 2 variants. Same name on both sides -> `E_GRID_SHARED`. Formula names: <= 256 values each, <= 20000 trees, window lengths OK. Plan: `effective.formula_grid`.
+Each tree tries a base grid of portfolio settings, default 16: long threshold apx.IN_TOP 160 / 170 / 180 / 190 x rebalance 5 / 21 x positions 5 / 10; `screen_pick` keeps one. Each axis is a `$name` + `grid`: `apx.IN_TOP($pl)` in hold, `apx.EVERY($reb)`, `apx.PICK($n, ...)`, key `$wk == 0 ? 1 : INV_VOL_KEY(20, RET(1, close))`; only `grid` = `{"grid":{"reb":[5,10,21]}}` (names pl / reb / n / wk). One value = the plain number (same library). Those $names only in those places. apx.RANK_KEY(p): p = the apx.IN_TOP p. `{"grid":{"pl":[0]}}` = no threshold. apx.IN_TOP / apx.RANK_KEY only in portfolio. Portfolio rules (`exit_when` ...) apply to every formula given.
 
-Search near the original: `apx.EVOLVE(x)` (also `EVOLVE(x)`, one argument) wraps one number or column; removing it = the starting formula (same identity). Operator parameter -> 2 grid points each side (`RET(apx.EVOLVE(60), close)` = `RET($n, close)` + `grid {"n":[20,40,60,120,252]}`, same trees and result; packed parameters change only the wrapped part); constant -> x 1/2 3/4 7/8 9/8 5/4 3/2 2 (days / counts: day grid); column -> every panel column of the same unit and kind. Candidates must compile, have a numeric root and fit the warm-up. Several positions multiply (first in text outermost); `$name` substituted first. Plan: `effective.formula_grid.evolve` (per position: `kind`, `from`, `values`). Wrapping an expression or anything in `universe` -> `APX_UNSUPPORTED`. In portfolio rules only a threshold number: `pos.ret <= -apx.EVOLVE(0.08)` = `$evolve1` with grid [0.04 .. 0.16]; integers in `apx.PICK` / `apx.EVERY` use the day grid; an operator parameter -> `E_EVOLVE_WINDOW`.
-
-Each tree tries a base grid of portfolio settings, default 16: long threshold apx.IN_TOP 160 / 170 / 180 / 190 x rebalance 5 / 21 x positions 5 / 10; `screen_pick` keeps one. Each axis is a `$name` + `grid`: `apx.IN_TOP($pl)` in hold, `apx.EVERY($reb)`, `apx.PICK($n, ...)`, key `$wk == 0 ? 1 : INV_VOL_KEY(20, RET(1, close))`; only `grid` = `{"grid":{"reb":[5,10,21]}}` (names pl / reb / n / wk). One value = the plain number (same library). Those $names only in those places. apx.RANK_KEY(p): p = the apx.IN_TOP p. `{"grid":{"pl":[0]}}` = no threshold. apx.IN_TOP / apx.RANK_KEY only in portfolio. Portfolio rules (`exit_when` ...) apply to every strategy of the search, sampled or given.
-
-Random generation: `config {"sample_new": bits}` 1 = also market-level columns, `MKT_MEAN`, `EW_INDEX` as leaves; 2 = `CORR_GROUP` as group key.
-
-Admission thresholds are search arguments: sampled searches apply defaults (cross-section score >= 2000 bp, time score >= 2500 bp, novelty >= 5000 bp, net return > 0, IC t >= 4); given formulas and noun grids apply only thresholds that are stated. Any source: a strategy holding nothing on every day is not admitted.
+Admission thresholds are arguments of the backtest: only thresholds that are stated apply. A strategy holding nothing on every day is not admitted.
 
 Multiple testing: every (tree x portfolio setting x threshold set of `grid`) is one trial in the library's ledger (N); N_eff from correlations between trials; DSR, IC p_adj, PBO are computed and reported, not gating (put `DSR` in `checks` to gate).
 
@@ -518,7 +512,7 @@ apx.B_ANN = apx.ANN_OF(b)  apx.BEAT_B_ANN = apx.ANN_RET - apx.B_ANN   (vs any se
 apx.ROLL_SHARPE_MIN = MIN(ROLL_MEAN(252, r) / ROLL_STD(252, r)) * SQRT(252)   apx.ROLL_RET_MIN = MIN(EXP(ROLL_SUM(252, LOG(1 + r)))) - 1
 apx.TOTAL = FLOOR((3 * cs_bp + 2 * ts_bp + 3 * novel_bp + 2 * short_bp) / 10)   (= total_bp; default order of settings)
 
-One threshold `screen_gate` (may use `check.<NAME>.<output>`: split at top-level `&&`, parts with `check.*` run after the checks, the rest before; needs that check on) and one ordering `portfolio.grid_by` (orders a formula's combinations, larger first; default combined score). Old `screen_admit` = appended to `screen_gate`; `screen_pick` as before; `check.*` in `screen_pick`/`grid_by` = `E_CHECK_STAGE`. Risk/multitest atoms in `screen_pick` are evaluated once computed; `round_pbo` failing in `screen_gate` moves the round's admissions out. Report job (`submit_report`): `screen_gate` picks which admitted strategies get reports, `grid_by` orders them (default `ic_t_x100`, nan last, ties in library order), first `top` (0 = all); no `check.*`; old `min_ic_t=X` = `screen_gate="ic_t_x100 / 100 >= X"`.
+One threshold `screen_gate` (may use `check.<NAME>.<output>`: split at top-level `&&`, parts with `check.*` run after the checks, the rest before; needs that check on) and one ordering `portfolio.grid_by` (orders a formula's combinations, larger first; default combined score). Old `screen_admit` = appended to `screen_gate`; `screen_pick` as before; `check.*` in `screen_pick`/`grid_by` = `E_CHECK_STAGE`. Risk/multitest atoms in `screen_pick` are evaluated once computed; `round_pbo` failing in `screen_gate` moves the round's admissions out. Report job (`submit_report`): `screen_gate` picks which admitted strategies get reports, `grid_by` orders them (default `ic_t_x100`, nan last, ties in library order), first `top` (0 = all); no `check.*`.
 
 月勝率至少六成                 screen_gate="apx.MONTH_WIN >= 0.6"
 每一年都贏同範圍等權平均       screen_gate="MIN(BY_SUM(year, r - m)) > 0"
@@ -542,7 +536,7 @@ placebo       min_gap_x100 200                     returns shuffled across stock
 segments      n 4 (2..32), min_pos_bp 7500         share of segments with IC > 0
 dsr           min_dsr_bp 9500
 
-E.g. `checks=["PEER_SWAP(5000)", "COST_RETEST(2)"]`; peer ruler `PEER_SWAP(5000, inst_net)` or `PEER_SWAP(inst_net)` (ret default, ret_rank vol_chg amount_chg turnover turnover_rate rev_yoy inst_net size group_rank, or an expression `PEER_SWAP(DIFF(1, LOG(volume)))`; shared by PAIR_SPLIT and PEER_SWAP()). Old `check_params={"PEER_SWAP.keep_bp": 5000}` = same thing; both ways for one parameter -> APX_CONFLICT. User check `apx.check.v1` = re-runs + integer outputs + pass condition; built-ins are the same kind of definition (`stock_formula_help topic=check name=PEER_SWAP`).
+E.g. `checks=["PEER_SWAP(5000)", "COST_RETEST(2)"]`; peer ruler `PEER_SWAP(5000, inst_net)` or `PEER_SWAP(inst_net)` (ret default, ret_rank vol_chg amount_chg turnover turnover_rate rev_yoy inst_net size group_rank, or an expression `PEER_SWAP(DIFF(1, LOG(volume)))`; shared by PAIR_SPLIT and PEER_SWAP()). Old `check_params={"PEER_SWAP.keep_bp": 5000}` = same thing; both ways for one parameter -> APX_CONFLICT. User check `apx.check.v1` = re-runs + integer outputs + pass condition; built-ins are the same kind of definition (`backtest help="check: PEER_SWAP"`).
 
 runs[]      <= 8; id required; not written = original
   with      comma-separated transforms (commas inside parentheses do not split); old keys universe / ret and old names (universe.peer_a ... ret.shuffle) still accepted
@@ -555,7 +549,7 @@ runs[]      <= 8; id required; not written = original
                      | ENTRY_DELAY(n) = SCORE(LAG(n, score)) | ENTRY_DELAY_ASOF(n) = SCORE(LAG(n, CS_PCT(score)))
                      | RETUNE(f) (every day-count arg x f/100, floored, clamped to the op's range; f 1..1000) | RETUNE_AT(i, f) (only the i-th, text order, 0-based); both apply first, before SCORE
                      | SCORE_NOISE(k, amp_bp) = SCORE(ADD(CS_PCT(score), MUL(amp_bp / 10000, NOISE(k)))) (draw k depends only on k, like RANDOM_HALF: same bits on re-run, in any check or run)
-                     day-count args = chapter-4 N args (+ RWIN/EWIN/RWIN_PCT periods, algorithmic W); prog.n_windows = their count; too few -> that formula fails, record "error":"E_FORMULA_NO_WINDOW"; record adds clamped
+                     day-count args = chapter-4 N args (+ RWIN/EWIN/RWIN_PCT periods, sequence-pattern W); prog.n_windows = their count; too few -> that formula fails, record "error":"E_FORMULA_NO_WINDOW"; record adds clamped
             rebalance days (at most one): REBALANCE_WHEN(market-wide BOOL) (same rule as rebalance_when) | REBALANCE_WHEN(apx.EVERY(n)) = old key rebalance_days n | PHASE(n, k) = REBALANCE_WHEN(EVERY(n, k))
             days (any number, weights multiply; positions unchanged, metrics recollected per day): DAYS(w) (w = screening-language weight over this run's r m year month regime half day b; 0 = drop, n = count n times, max 32; warm-up / FILTERed days = drop; a member day with invalid w makes the recollected fields invalid (net_ret: any day; IC fields: any rebalance day); keep only known weights: FILTER(w, HAS(w)))
                      | DROP_TOP_DAYS(k) = DAYS(rank_desc(r) > k) | DROP_BOTTOM_DAYS(k) = DAYS(rank_desc(-r) > k) | ONLY_DAYS(cond) = DAYS(cond) | BOOTSTRAP(seed, block) = DAYS(boot(seed, block))
@@ -577,9 +571,9 @@ outputs     <= 16 expressions (integer or ratio): RUN.FIELD (scalar atoms of sec
 pass        condition over outputs, $params, env.*
 params      [{"name","default","min","max"}]; call with them in order: checks=["user.local.NAME(v1, v2)"]
 env         n_days first n_symbols peer_nn_corr_bp peer_fallback_bp peer_paired_bp mt_dsr_bp mt_ic_padj_bp mt_n_eff_x100 ic_t_x100 net_ret_1e6
-            n_checks_tried n_checks_pass (different checks this candidate went through / passed in this library before this search; invalid = no library); mt_* without the ledger = invalid
+            n_checks_tried n_checks_pass (different checks this candidate went through / passed in this library before this backtest; invalid = no library); mt_* without the ledger = invalid
 record      user checks (or transforms with arguments) add id (identity: name@version, content_hash, params, ruler if used, seed, uses), uses (user transforms name@version), seed; built-in records unchanged
-use         stock_formula_help topic=validate document={...} -> my_stock_strategies_change action=install document={...} -> checks=["user.local.NAME"]
+use         checks=["user.local.NAME"]
 
 最近一年 IC 也要為正            runs [{"id":"late","interval":{"begin":"env.n_days - 252","end":"env.n_days"}}]  outputs {"late_ic":"late.ic_days > 0 ? late.ic_x1e4 : 0"}  pass late_ic > 0
 每週和每月換股都要賺錢          runs [{"id":"rb","vary":{"rebalance_days":[5,21]}}]  outputs {"worst":"AMIN(rb.net_ret_1e6)"}  pass worst > 0
@@ -608,7 +602,6 @@ use         stock_formula_help topic=validate document={...} -> my_stock_strateg
  "body":"RATIO(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), ADD(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), SMOOTH($k, 0.071429:RATIO, MAX2(NEG(DIFF(1, x)), 0:PRICE))))",
  "out_unit":"RATIO"}
 
-- `stock_formula_help topic=validate document={...}` (read only: expanded atoms, warm-up, every error), `my_stock_strategies_change action=install`.
 - Call: `user.local.RSI(42, close)`; parameters first (omitted = defaults), inputs after; `user.local.RSI@1(...)` pins a version. `name@version` is immutable (new content = new version).
 - `inputs[].unit`: a unit name or `X`. `params[]`: integers with `default`, optional `min`, `max`, `grid`.
 - Expands to the same atom tree as writing the atoms; counts toward the node limit.
@@ -618,16 +611,16 @@ use         stock_formula_help topic=validate document={...} -> my_stock_strateg
 
 nodes per formula   128 after expansion to atoms (reserved functions (marked r) count as 1; equal sub-expressions once); depth 128; text nesting 128; user-function expansion 128; inputs per operator 2
 windows             1260: LAG DIFF WSUM ROLL_MEAN ROLL_MAX ROLL_MIN ROLL_STD ROLL_RANK WRANK COUNT FIRST_IN_WINDOW WDROP | 250: CS_RANK_CHG CS_RANK_MEAN EV_POST_N EV_DAYS_SINCE
-                    84: EMA | 756: SMOOTH K | 256: algorithmic W | 12: RWIN k | 20: EWIN k | 252: everything else
+                    84: EMA | 756: SMOOTH K | 256: sequence-pattern W | 12: RWIN k | 20: EWIN k | 252: everything else
 warm-up             < panel days / 3 (TW panel 4127 days -> 1375); config {"lookback_div": 2} relaxes it
 exit rules          one pos.* formula holds <= 15 intermediate values
-other               CORR points 20..1024; seeds 1..64; 20 listed symbols in a pool; noun grid 20000; $name in formulas 20000 trees; base grid x threshold sets 32,767; 8 checks
+other               CORR points 20..1024; seeds 1..64; 20 listed symbols in a pool; $name in formulas 20000 trees; base grid x threshold sets 32,767; 8 checks
 
 14. Errors -> fix
 
 APX_SYNTAX              parentheses / commas / incomplete / "?:" without ":" / constant-only formula
-APX_UNKNOWN_COLUMN      not a panel column -> stock_formula_help topic=column (suggestions returned)
-APX_UNKNOWN_NOUN        not an operator, alias or installed user function -> stock_formula_help topic=noun query=...
+APX_UNKNOWN_COLUMN      not a panel column -> backtest help="column" (suggestions returned)
+APX_UNKNOWN_NOUN        not an operator, alias or installed user function -> backtest help="..."
 APX_UNKNOWN_PARAM       $name not declared, or outside a user function body
 APX_UNIT_MISMATCH       units disagree -> convert to a common or unitless value; code columns: only == != in {...}; && || ! ?: need BOOL
 APX_PARAM_RANGE         parameter outside the operator's range (message carries the range; never clamped); RET DIST_HIGH DIST_LOW VOL_RATIO FN_YOY N 253..1260 -> long form, e.g. RET(300, close) -> SUB(RATIO(close, LAG(300, close)), 1); negative look-back (LAG(-3, x)) = looks ahead, cannot be written -> k days after an event: MASK(LAG(k, event), RET(k, close)); holding k days: hold_days=k
@@ -649,9 +642,6 @@ E_EMPTY_UNIVERSE        0 stocks on every day -> relax (avg < 1 a day still runs
 E_UNKNOWN_CODE / E_AMBIGUOUS_NAME   code not in this market (TW: industry numbers, TW / TWO, "2330"; US: XNAS ..., "AAPL"); write the full column key
 E_CHECK_STAGE           check.* in screen_pick / grid_by, or in screen_gate with that check off
 E_NO_BENCH              threshold uses the benchmark (b, apx.*_B*, apx.YEARS_BEAT_B) but the panel has no mkt.idx_tr; drop it or use e.g. apx.ANN_RET >= 0.15
-E_EVOLVE_ARGS           apx.EVOLVE needs exactly one argument; fix = whole corrected formula
-E_EVOLVE_EMPTY          the wrapped number / column has no neighbour (BOOL, 0, no same-kind column); fix = wrap one level out
-E_EVOLVE_WINDOW         operator parameter wrapped in a portfolio rule; fix = $name + grid form
 APX_CHECK_E_SCORE_COND_TIMES   score root = condition x number -> MASK(condition, number) (fix carried)
 APX_CHECK_E_SCORE_ALL_INVALID  no stock scored on any day of the last year -> answer names the dead node and the fix
 APX_CHECK_E_SCORE_RANK_TIES    rank-in-group score ties beyond the pick count on every sampled day -> portfolio.tie_by = the ranked value

@@ -3,9 +3,9 @@
 - VQL 是 ValTicker 的選股策略語言：一門語言寫分數公式、選股範圍、回測規則、篩選與檢驗。作者通常是 AI——人講白話，AI 經 MCP 寫成 VQL。
 - 同一份內容另有英文版 `VQL.en.md`、給 AI 讀的純文字版 `vql.txt`，以及白話 → 寫法的範例庫 `EXAMPLES.zh-TW.md`（機器讀的 `examples.json`）。
 - 這份只寫現在能用的寫法；文中的例子都過了 plan（只驗寫法、不開跑）。
-- 在 MCP 裡：分數公式放 `stock_backtest` 的 `formulas`，選股範圍放 `universe`，出場放 `exit_when`／`keep_when`／`grid`，其餘回測與篩選參數（`portfolio`、`screen_gate`、`checks`、`check_params`…）放 `advanced`；查寫法用 `stock_formula_help`。
+- 在 MCP 裡：分數公式放 `backtest` 的 `formulas`，選股範圍放 `universe`，出場放 `exit_when`／`keep_when`／`grid`，其餘回測與篩選參數（`portfolio`、`screen_gate`、`checks`、`check_params`…）放 `advanced`；查寫法用 `backtest help="guide"`。
 
-目錄：1 VQL 是什麼｜2 文法｜3 值與單位｜4 全部算子｜5 保留函數的原子定義式｜6 相似度｜7 資料欄｜8 選股範圍｜9 回測｜10 搜尋｜11 篩選指標與檢驗｜12 自訂函數｜13 上限｜14 錯誤碼與怎麼改｜15 還不能寫的｜16 附錄：完整範例
+目錄：1 VQL 是什麼｜2 文法｜3 值與單位｜4 全部算子｜5 保留函數的原子定義式｜6 相似度｜7 資料欄｜8 選股範圍｜9 回測｜10 公式與要試的數值｜11 篩選指標與檢驗｜12 自訂函數｜13 上限｜14 錯誤碼與怎麼改｜15 還不能寫的｜16 附錄：完整範例
 
 ---
 
@@ -25,12 +25,12 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 
 | 事 | 寫在哪裡 | 值的型別 | 產出 |
 |---|---|---|---|
-| 搜尋 | 分數公式：`stock_backtest` 的 `formulas=[…]`、`trees_from`（自己給、自訂函數格點、系統隨機生成；第 10 章）、自訂函數的 body | i64 定點（第 3 章） | 每天每檔一個分數，越高排越前；一次試很多條 |
-| 回測 | `stock_backtest` 的 `portfolio={…}`（第 9 章） | i64 定點 | 怎麼從排名變成持股：換股時點、檔數、權重、出場 |
+| 分數 | 分數公式：`backtest` 的 `formulas=[…]`（第 10 章）、自訂函數的 body | i64 定點（第 3 章） | 每天每檔一個分數，越高排越前；可以一次給幾條 |
+| 回測 | `backtest` 的 `portfolio={…}`（第 9 章） | i64 定點 | 怎麼從排名變成持股：換股時點、檔數、權重、出場 |
 | 篩選 | 門檻 `screen_gate`、排序 `grid_by`、`apx.metric.v1`（第 11 章） | 實數（double） | 一支策略留不留 |
 | 檢驗 | `checks`、`apx.check.v1`（第 11 章） | 整數或比值 | 換條件重跑後的指標與通過條件 |
 
-四件事共用同一份文法、同一套運算子與優先序。差別在值的型別與能用的名字：搜尋與回測用面板的欄與第 4 章的算子；篩選與檢驗用策略層的原子（`r`、`m`、`mean`、`sd`…）。選股範圍（第 8 章）是一條結果為 BOOL 的生成算式。
+四件事共用同一份文法、同一套運算子與優先序。差別在值的型別與能用的名字：分數與回測用面板的欄與第 4 章的算子；篩選與檢驗用策略層的原子（`r`、`m`、`mean`、`sd`…）。選股範圍（第 8 章）是一條結果為 BOOL 的生成算式。
 
 ### 1.3 三層名字
 
@@ -38,7 +38,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 |---|---|---|---|
 | 原子 | 沒有點的名字 | 引擎；新增要寫引擎程式 | `LAG`、`WSUM`、`GT`、`LOGR`、`SCANMAX` |
 | 保留函數 | 沒有點的名字，或全名 `apx.NAME` | 官方；由原子組成 | `RET`（＝`apx.RET`）、`RVOL`、`CS_PCT` |
-| 自訂函數 | `user.<作者>.NAME` | 使用者，經 `my_stock_strategies_change action=install` 存檔 | `user.local.RSI` |
+| 自訂函數 | `user.<作者>.NAME` | 使用者 | `user.local.RSI` |
 
 - 保留函數的原子定義式列在第 5 章：每一個保留函數都拆得回原子，定義式與用名字寫逐位元相同。
 - 資料不是計算：由外部取得的資訊（每個市場各一套），也就是第 7 章的欄位（欄鍵 `LEAF` 就是欄位本身）、第 L 層歸屬的編號 `PARENT_ID(L)`（4.8 節）、這一列是哪一天 `EPOCH_DAY()` 與面板第幾列 `DAY_INDEX()`（4.11 節：日期是資料，把日期拆成年月日星期的 `MONTH()` 這些是原子），加上第 7.4 節由資料欄相除得到的 5 個財報比值（衍生資料，例 `FN_EP`）。
@@ -53,9 +53,9 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 
 | 葉子 | 會因市場不同 | 哪裡查 |
 |---|---|---|
-| 資料欄 | 台股有法人、融資券、月營收、漲跌停價，美股沒有 | 第 7 章；`stock_formula_help topic=column market=US` |
+| 資料欄 | 台股有法人、融資券、月營收、漲跌停價，美股沒有 | 第 7 章；`backtest help="column"` |
 | 代碼值 | `symbol`、`market`、`industry` 的值是各市場自己的（台股 `"2330"`、`TWO`；美股 `"AAPL"`、`XNAS`） | 第 2.4 節 |
-| 類別名詞 `cls.*` | 定義在那個市場的產業代碼上：市場有產業代碼才有 | 第 8.3 節；`stock_formula_help topic=universe` |
+| 類別名詞 `cls.*` | 定義在那個市場的產業代碼上：市場有產業代碼才有 | 第 8.3 節；`backtest help="universe"` |
 | 第 1 層（產業）`PARENT_ID(1)` | 市場有產業代碼才有；沒有的市場 `GSUM(1, x)`、`CS_PEER_RANK(1, x)` 沒有群 | 第 4.8 節 |
 
 - 有通用名的先寫通用名：大盤寫 `mkt.idx`（價格指數）、`mkt.idx_tr`（報酬指數），台股解析成加權指數（`idx.taiex`、`idx.taiex_tr`），美股解析成 S&P 500（`idx.spx`、`idx.spx_tr`），讀的是同一欄、結果逐位元相同；面板沒有那一欄時編不過，錯誤列出各市場的欄名。
@@ -153,13 +153,13 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 | `market == XNAS` | 美股：那斯達克。美股的交易所寫國際代碼：`XNAS` 那斯達克、`XNYS` 紐約證交所、`XASE` NYSE American、`ARCX` NYSE Arca、`BATS` Cboe BZX |
 | `symbol in {"2330", "2317"}` | 這兩檔（代號用雙引號；美股寫英文代號，例 `"AAPL"`） |
 | `symbol == "2330"` | 這一檔 |
-| `industry in {24, 28}` | 產業代碼：各市場自己的代碼表（用 `stock_formula_help topic=universe market=…` 查；例子是台股的代碼） |
+| `industry in {24, 28}` | 產業代碼：各市場自己的代碼表（用 `backtest help="universe"` 查；例子是台股的代碼） |
 | `MONTH() in {3, 5, 8, 11}` | 數值欄也能用 `in`，值照 x 的單位讀 |
 
 - 條件（選股範圍、`hold`、`rebalance_when`、`exposure`）與分數公式、自訂函數都收。
 - 分數公式裡的 `x in {…}`、`symbol == "2330"` 是一欄 BOOL，在輪開始時算好接在面板後面，是結果庫身分的一部分。可當 `MASK`、`?:` 的條件或乘上去。
 - 當群鍵時直接寫名字：`GSUM(industry, x)`、每個產業取前 3 檔 `GTOP(3, industry, x)`。`industry` 就是層級 1，`GSUM(industry, x)` 跟 `GSUM(1, x)` 是同一棵樹；條件與分數公式都一樣。`market`、`common`、`symbol` 也一樣直接寫：每個交易所各自加總 `GSUM(market, x)`、每個交易所取前 3 檔 `GTOP(3, market, x)`，條件與分數公式同一個答案；在分數公式裡它是接在面板後面的一欄代碼（一檔一個值、每天相同），屬於庫的身分。
-- 資料有那一欄才讀得到的分類：`sector`（大類）、`subindustry`（細產業）、`sectype`（股票種類）、`hq_country`（註冊地）。寫法同 `industry`：`sector == 代碼`、`sector in {…}`（右邊也可以寫代碼表裡的名稱）、當群鍵 `GSUM(sector, x)`、每個大類取前 3 檔 `GTOP(3, sector, x)`，條件與分數公式都一樣。這個市場有哪幾套、各自的代碼在 `stock_formula_help topic=universe`；沒有那一套資料的市場回「這個市場沒有這一套分類」。目前台股與美股的資料都還沒有這四欄。`country`（＝層級 3）現在寫了每一格都沒有值。
+- 資料有那一欄才讀得到的分類：`sector`（大類）、`subindustry`（細產業）、`sectype`（股票種類）、`hq_country`（註冊地）。寫法同 `industry`：`sector == 代碼`、`sector in {…}`（右邊也可以寫代碼表裡的名稱）、當群鍵 `GSUM(sector, x)`、每個大類取前 3 檔 `GTOP(3, sector, x)`，條件與分數公式都一樣。這個市場有哪幾套、各自的代碼在 `backtest help="universe"`；沒有那一套資料的市場回「這個市場沒有這一套分類」。目前台股與美股的資料都還沒有這四欄。`country`（＝層級 3）現在寫了每一格都沒有值。
 - 代碼值是各市場自己的：寫了別的市場的代碼回 `E_UNKNOWN_CODE`。
 
 ### 2.5 別名
@@ -225,7 +225,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 
 ### 2.6 印出來能讀回去
 
-列表、報告、搜尋紀錄印的算式是正規文字，原樣貼回 `formulas` 會編出同一棵樹：
+列表、報告、回測紀錄印的算式是正規文字，原樣貼回 `formulas` 會編出同一棵樹：
 
 | 印法 | 例 |
 |---|---|
@@ -665,9 +665,9 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 |---|---|---|---|---|---|---|
 | `NOISE(k)` | 原 | k 0..65535 | → RATIO −1..1 | 永遠有效 | 均勻雜訊，只由（檢驗的種子、k、日、檔）決定：同一份檢驗重跑逐位相同、換 k 就是另一組；不在檢驗裡時種子＝0 | `ADD(CS_PCT(RET(60, close)), MUL(0.05, NOISE(1)))` |
 
-### 4.12 演算法型（62 個）
+### 4.12 序列型態（62 個）
 
-視窗內有界的演算法特徵，四族：LZ（Lempel-Ziv 複雜度，19 個）、RT（創紀錄檢定，21 個）、ENT（夏農熵，3 個）、VG（可視圖，19 個）。全部是原子。
+視窗內有界的序列特徵，四族：LZ（Lempel-Ziv 複雜度，19 個）、RT（創紀錄檢定，21 個）、ENT（夏農熵，3 個）、VG（可視圖，19 個）。全部是原子。
 
 共通規則：
 
@@ -969,7 +969,7 @@ GSUM(CORR_GROUP(<算式>), symbol in {"2330", "2382", "3231"}) > 0
 - 寫 `!(…)` 會連沒有群的股票一起排除；要留下寫 `!FILL(…, 0:BOOL)`。
 - 群每 every 個交易日重分一次，所以籃子成員每期會換。plan 回每期符合的檔數（平均、最小、最大）、相鄰兩期變動率、最近一期的成員。
 - 條件裡的 `CORR_GROUP` 不進結果庫的清單、不分庫。
-- 存起來重用：`my_stock_strategies_change action=install` 存成自訂函數（`out_unit` BOOL、不帶 `inputs`、body＝那一條），之後條件裡寫 `user.<你>.NAME()`。這種函數只用在條件。
+- 要重用就寫成自訂函數（`out_unit` BOOL、不帶 `inputs`、body＝那一條），之後條件裡寫 `user.<你>.NAME()`。這種函數只用在條件。
 
 ### 6.3 `CORR_SEED`：每檔對種子的相關
 
@@ -1033,9 +1033,9 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 
 另有不在面板上的代碼欄（一欄＝一套分類）：`industry`、`market`、`common`、`symbol`（第 2.4 節）。
 
-**只有台股的欄**（台灣交易所才有的資料）：法人買賣超（`foreign_net`、`trust_net`、`dealer_net`、`govbank_net`）、融資券與借券（`margin_*`、`short_bal`、`sbl_*`、`foreign_shares`、`foreign_ratio`、`unres_loan_bal`）、分點（`brk.*`、`top15_*`）、集保（`tdcc_*`）、當沖（`dt_*`）、月營收 `revenue_m`、重大訊息 `news.*`、漲跌停與平盤價（`raw.limit_up`、`raw.limit_down`、`raw.ref_price`）、交易所每日值（`per`、`pbr`、`div_yield`、`mkt_value`）、全額交割與處置注意（`full_delivery`、`disposition`、`attention`）、櫃買指數 `idx.tpex*`。每個市場實際有哪些欄用 `stock_formula_help topic=column market=<TW|US>` 查。
+**只有台股的欄**（台灣交易所才有的資料）：法人買賣超（`foreign_net`、`trust_net`、`dealer_net`、`govbank_net`）、融資券與借券（`margin_*`、`short_bal`、`sbl_*`、`foreign_shares`、`foreign_ratio`、`unres_loan_bal`）、分點（`brk.*`、`top15_*`）、集保（`tdcc_*`）、當沖（`dt_*`）、月營收 `revenue_m`、重大訊息 `news.*`、漲跌停與平盤價（`raw.limit_up`、`raw.limit_down`、`raw.ref_price`）、交易所每日值（`per`、`pbr`、`div_yield`、`mkt_value`）、全額交割與處置注意（`full_delivery`、`disposition`、`attention`）、櫃買指數 `idx.tpex*`。每個市場實際有哪些欄用 `backtest help="column"` 查。
 
-算得出來的資料（不吃輸入的配方，定義只有一份）：`fund.mktcap` ＝ `MUL(raw.close, shares)`、`px.turnover` ＝ `MUL(raw.close, volume)`、`px.turnover_rate` ＝ `RATIO(volume, shares)`。照樣寫名字讀它：面板有這一欄就讀欄；沒有而配方用到的欄都在，就照配方算（跟直接寫配方同一棵樹、同一個值）；配方用到的欄也沒有，才回「面板沒有這一欄」並列出缺哪幾欄。查欄（`stock_formula_help topic=column name=…`）多回一行「怎麼來的」。
+算得出來的資料（不吃輸入的配方，定義只有一份）：`fund.mktcap` ＝ `MUL(raw.close, shares)`、`px.turnover` ＝ `MUL(raw.close, volume)`、`px.turnover_rate` ＝ `RATIO(volume, shares)`。照樣寫名字讀它：面板有這一欄就讀欄；沒有而配方用到的欄都在，就照配方算（跟直接寫配方同一棵樹、同一個值）；配方用到的欄也沒有，才回「面板沒有這一欄」並列出缺哪幾欄。查欄（`backtest help="column: …"`）多回一行「怎麼來的」。
 
 ### 7.2 怎麼查有哪些欄
 
@@ -1043,12 +1043,12 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 
 | 要查什麼 | 怎麼查 |
 |---|---|
-| 這張面板有哪些欄、單位 | `stock_formula_help topic=column`（可帶 `market=`、`panel=`） |
-| 用白話找欄 | `stock_formula_help topic=column query=<白話>`（例 `query=融資`） |
-| 一欄的定義、算法、公布規則 | `stock_formula_help topic=column name=<欄鍵>` |
-| 有哪些面板 | `stock_formula_help topic=column` |
-| 一檔一欄的歷史值 | `stock_formula_help topic=column`（`changes_only=true` 只列值變的日子） |
-| 產業代碼、交易所名、類別名詞 | `stock_formula_help topic=universe` |
+| 這張面板有哪些欄、單位 | `backtest help="column"` |
+| 用白話找欄 | `backtest help="column: <白話>"`（例：融資） |
+| 一欄的定義、算法、公布規則 | `backtest help="column: <欄鍵>"` |
+| 有哪些面板 | `backtest help="column"` |
+| 一檔一欄的歷史值 | `backtest help="column"`（`changes_only=true` 只列值變的日子） |
+| 產業代碼、交易所名、類別名詞 | `backtest help="universe"` |
 
 公式用到的欄不在指定的面板上時，plan 會自動換到全部都有的那張面板。
 
@@ -1073,7 +1073,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 - `close`、`open`、`high`、`low` 是還原價（除權息與分割都還原到最新）。門檻也是對還原價比，不是當天看盤價。要當天的實際價位用 `raw.*`。
 - 向前填的欄（財報、月營收）的公布日＝值變日 `EV_CHANGE(欄)`。照「期」算的視窗用 `RWIN`（第 4.6 節），不用天數猜。
 - 事件欄（`dps`）加總用 `FN_DY` 或 `WSUM`；向前填的欄拿去加總 N 天會把同一筆算很多次。
-- 市場層欄每檔同值，隨機搜尋不會自動抽成葉子，公式寫明欄名才用。
+- 市場層欄每檔同值，公式寫明欄名才用。
 - `eps` 是近四季平均的單季每股盈餘，所以 `FN_EP(eps, close)`＝近四季本益比的倒數。
 
 ### 7.4 衍生資料：由資料欄相除得到的財報比值
@@ -1106,7 +1106,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 
 ### 8.1 條件怎麼寫
 
-選股範圍是 `stock_backtest` 的 `universe=…`：一條逐日逐檔的 BOOL 算式，為真的格留下。寫法就是第 2～4 章的同一門語言。
+選股範圍是 `backtest` 的 `universe=…`：一條逐日逐檔的 BOOL 算式，為真的格留下。寫法就是第 2～4 章的同一門語言。
 
 | 白話 | 寫法 |
 |---|---|
@@ -1134,7 +1134,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 - 一個結果庫綁一個選股範圍。換範圍就換庫。
 - 選股範圍每天都是 0 檔 → 錯誤 `E_EMPTY_UNIVERSE`。平均每天不到 1 檔（例如只看一檔、條件很嚴）照樣回測，0 檔那幾天不持股、放現金；結果跟分數寫成 `MASK(條件, 分數)` 相同。
 - 逐檔列代號最多 20 檔（整條條件合計）。超過就是在列一整類，改用類別名詞或種子籃子。
-- plan 回 `effective.universe_stats`：每日平均檔數、最後一天檔數、樣本代號。只想試算：`stock_formula_help topic=universe universe="…"`。
+- plan 回 `effective.universe_stats`：每日平均檔數、最後一天檔數、樣本代號。只想試算：`backtest help="universe: …"`。
 
 ### 8.2 預設＝全市場普通股（美股另排掉當天股價 5 美元以下）
 
@@ -1147,7 +1147,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 
 ### 8.3 類別名詞
 
-官方名詞 `cls.NAME()`：一類股票，同一個名字在每個市場同一個意思；定義＝那個市場產業代碼的條件，**市場有產業代碼才有**（哪些市場有、各自的定義：`stock_formula_help topic=universe market=…`）。只用在條件。沒有對應的類別、或客戶講的是題材、「像某幾檔」：用種子籃子或相關性分群（第 6 章），每個市場都能用。
+官方名詞 `cls.NAME()`：一類股票，同一個名字在每個市場同一個意思；定義＝那個市場產業代碼的條件，**市場有產業代碼才有**（哪些市場有、各自的定義：`backtest help="universe"`）。只用在條件。沒有對應的類別、或客戶講的是題材、「像某幾檔」：用種子籃子或相關性分群（第 6 章），每個市場都能用。
 
 | 名詞 | 意思 | 台股定義 | 美股定義 |
 |---|---|---|---|
@@ -1216,10 +1216,10 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 
 ### 9.1 投組函數是什麼
 
-分數公式只產生每天的排名。**怎麼從排名變成持股**由投組函數決定：`stock_backtest portfolio={…}`。全部是具名參數，全部可以省略。
+分數公式只產生每天的排名。**怎麼從排名變成持股**由投組函數決定：`backtest portfolio={…}`。全部是具名參數，全部可以省略。
 
 - 頂層的 `rebalance_days`、`max_positions` 是 `portfolio` 裡同名參數的簡寫。
-- 回測期間不在 `portfolio` 裡，是 `stock_backtest` 的頂層參數（9.10）。
+- 回測期間不在 `portfolio` 裡，是 `backtest` 的頂層參數（9.10）。
 - 一個投組一個市場。
 
 ### 9.2 參數總表
@@ -1256,7 +1256,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 | `exit_below` | PRICE 算式，可用 `pos.entry`、`pos.peak` | 不用 | 盤中停損價位：當天最低價碰到就賣，不等收盤（9.6a） | `{"exit_below":"pos.entry * 0.92"}` |
 | `exit_above` | PRICE 算式，可用 `pos.entry`、`pos.peak` | 不用 | 盤中停利價位：當天最高價碰到就賣（9.6a） | `{"exit_above":"pos.entry * 1.2"}` |
 | `lock` | `limit`／`none` | 不給：面板有交易所漲跌停價就判（美股沒有漲跌幅限制，plan 回 `no_limits`） | 規則出場遇漲跌停鎖死：`limit` 賣不掉順延到下一個交易日、`none` 不模擬（9.6a） | `{"exit_below":"pos.entry * 0.92","lock":"none"}` |
-| `grid` | 物件：名字 → 要試的值 | 不用 | 要試的數字：算式裡寫成 `$名字`，這裡給每個名字的值（9.11）；也用來改搜尋的基本格：`pl`（做多門檻）、`reb`（換股天數）、`n`（檔數）、`wk`（權重鍵）（9.11a） | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]}}`、`{"grid":{"reb":[5,10,21]}}` |
+| `grid` | 物件：名字 → 要試的值 | 不用 | 要試的數字：算式裡寫成 `$名字`，這裡給每個名字的值（9.11）；也用來改回測的基本格：`pl`（做多門檻）、`reb`（換股天數）、`n`（檔數）、`wk`（權重鍵）（9.11a） | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]}}`、`{"grid":{"reb":[5,10,21]}}` |
 | 做多門檻 `apx.IN_TOP(p)` | 寫在 `hold`；p 是 0..200 的整數或 `$名字` | 不寫：試 160／170／180／190；寫了就照寫的、不再補 | 只買分數名次百分位 ≥ p／200 的股票（180＝前 10%、190＝前 5%）；範圍裡排第一的那檔一定過，選股範圍只有一檔時就買它；`apx.IN_TOP(0)`＝不設門檻；＝ `GE(q, p / 200)`，q ＝ `FILL(CS_PCT(apx.SCORE()), MASK(EQ(GCOUNT(0, apx.SCORE()), 1:COUNT), 1:RATIO))` | `{"hold":"apx.IN_TOP(190)"}`、`{"hold":"apx.IN_TOP($pl)","grid":{"pl":[150,170,190]}}` |
 | `grid_by` | 篩選語言的式子（排序算式，11.3） | 有 `grid`：`apx.SHARPE`；沒有：合成分數 | 同一個公式的各組照它排（大的優先）；沒有 `grid` 時排各組投組參數 | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]},"grid_by":"apx.CALMAR"}` |
 | `initial_capital` | 1..1e12（本幣：台股新台幣、美股美元；`min_fee`、`contribution` 同） | 1,000,000 | 初始資金；帶了就算逐股帳戶 | `{"initial_capital":4000000}` |
@@ -1384,7 +1384,7 @@ CORR_SEED({種子…}[, lookback[, every[, step[, quant[, how]]]]], <算式>)
 - **`reentry_days`**：照 `exit_when` 出場後 N 個交易日內的換股不買回同一檔。0＝只擋出場當天的換股。
 - 規則裡有算不出來的格（例 `ROLL_STD(20, …)` 的前 20 天、停牌那天、市場條件沒有值）：`&&`、`||`、`!` 照三值算——假 且 不知道＝假、真 或 不知道＝真，其餘遇到不知道就是不知道；最後不知道＝不成立（不出場、不續抱、不加減碼）。所以 `pos.ret <= -0.1 || pos.ret >= 2 * ROLL_STD(200, RET(1, close))` 前 200 天停損照樣出場；`!(pos.ret > 0 && 市場條件)` 在市場條件不知道、而 `pos.ret > 0` 時不成立。`weight` 的 `? :` 條件不知道＝這一檔那天的倍數不改（剛進場照 `size_init`）。
 - 報告的 `summary.rule_exits_by_rule` 是每一條（用 `||` 接的每一段）各出場幾檔次。
-- 出場規則是整次搜尋的設定：隨機生成、指定公式、自訂函數格點三種來源的每一支策略都照做。
+- 出場規則是整次回測的設定：這次給的每一條公式都照做。
 
 ### 9.5a 群上限：`group_by`、`group_cap`
 
@@ -1425,7 +1425,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 換股後依序：跌停鎖死買不到的不進場 → 成交日沒有價格（那天的 K 不完整）的新進檔不成交、那一份留現金 → 一個換股日新進場超過 `max_new` 的只留名次最前的 → 加減碼縮到 0 的不進場。
 
-報告的 `size_events` 是加減碼筆數與最近幾筆。按需讀的說明：`stock_formula_help topic=portfolio name=sizing`（加減碼）、`name=account`（帳戶層）。
+報告的 `size_events` 是加減碼筆數與最近幾筆。按需讀的說明：`backtest help="portfolio: sizing"`（加減碼）、`name=account`（帳戶層）。
 
 ### 9.6 常見出場寫法
 
@@ -1489,7 +1489,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 - 成本與交易規則照這檔股票所屬市場的成本表自動套（`market/costs/tw.json`、`us.json`），算式裡不用寫。
 - 持有中的股票某天沒有價格（停牌、下市）：那天報酬記 0、照樣持有，到下一個換股日（`hold_days` 是那一份到期）照最後的價格出場。
-- 可用 `stock_backtest` 的 `config` 覆寫：`fee_bp_x100`（單位 0.01 基點，預設 1425）、`tax_sell_bp_x100`（預設 3000）、`tax_sell_etf_bp_x100`（預設 1000）；`cost_bp` ≥ 0＝舊制，買賣各 N 基點、不另計稅。
+- 可用 `backtest` 的 `config` 覆寫：`fee_bp_x100`（單位 0.01 基點，預設 1425）、`tax_sell_bp_x100`（預設 3000）、`tax_sell_etf_bp_x100`（預設 1000）；`cost_bp` ≥ 0＝舊制，買賣各 N 基點、不另計稅。
 - 期內買進持有：兩次換股之間每檔買進持有、權重照漲跌漂移；只有換股日與加減碼成交的日子才回到目標權重。曝險變動、規則出場、觸價出場不動其餘持股的權重（出場那一檔的價值留著當現金）。跟逐股帳戶同一個定義。
 - 策略的權益是每天報酬的加總（每天的報酬照上一條算）；報告的年化、最大跌幅用複利口徑（第 11 章）。
 - 決策日落在面板最後一天的那次換股不做（隔天還沒到）。
@@ -1519,7 +1519,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 ### 9.10 回測期間
 
-`stock_backtest` 的頂層參數：
+`backtest` 的頂層參數：
 
 | 參數 | 值 | 意思 |
 |---|---|---|
@@ -1528,29 +1528,28 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | `backtest_years` | 1..100 | 取代 `backtest_from`：到迄日為止的最近 N 年 |
 
 - 起日之前的資料只用來暖機；篩選、IC、檢驗、報告都從起日算。
-- 一個結果庫綁一段期間。已存的策略換期間看：`my_stock_strategies_change action=report backtest_from=…`（不重搜）。
+- 一個結果庫綁一段期間。
 
-### 9.11 讓系統試門檻：`$名字`＋`grid`
+### 9.11 一次試幾個門檻：`$名字`＋`grid`
 
-`exit_when`／`keep_when` 與盤中價位 `exit_below`／`exit_above` 裡要讓系統試的數字寫成 `$名字`，`grid` 給每個名字要試的值（四個參數共用一份 `grid`）。每一組代進去，就等於直接寫那一組門檻。
+`exit_when`／`keep_when` 與盤中價位 `exit_below`／`exit_above` 裡要試的數字寫成 `$名字`，`grid` 給每個名字要試的值（四個參數共用一份 `grid`）。每一組代進去，就等於直接寫那一組門檻。
 
 | 白話 | `portfolio` | 組數 |
 |---|---|---|
 | 停損停利幫我試幾組 | `{"exit_when":"pos.ret <= -$stop \|\| pos.ret >= $take","grid":{"stop":[0.05,0.08,0.1],"take":[0.15,0.2,0.3]}}` | 9 |
-| 從高點回落幾 % 出場，讓系統找 | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":{"from":0.06,"to":0.14,"step":0.02}}}` | 5 |
-| 盤中停損的幅度讓系統試 | `{"exit_below":"pos.entry * $floor","grid":{"floor":[0.9,0.92,0.95]}}` | 3 |
+| 從高點回落幾 % 出場，各試一次 | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":{"from":0.06,"to":0.14,"step":0.02}}}` | 5 |
+| 盤中停損的幅度各試一次 | `{"exit_below":"pos.entry * $floor","grid":{"floor":[0.9,0.92,0.95]}}` | 3 |
 | 幾倍波動停損、最多抱幾天一起試 | `{"exit_when":"pos.ret < -$k * ROLL_STD(20, RET(1, close)) \|\| pos.days >= $n","grid":{"k":[1.5,2,3],"n":[20,40]}}` | 6 |
 
 - 值的給法：陣列 `[0.05, 0.08, 0.1]`，或 `{"from": 0.04, "to": 0.1, "step": 0.02}`。同一個 `$名字` 可以出現多次。
-- 上限：基本格組數 × 門檻組數 ≤ 32,767（試驗帳本的格數）；超過回錯，減少值的個數或分幾次搜尋。
+- 上限：基本格組數 × 門檻組數 ≤ 32,767（試驗帳本的格數）；超過回錯，減少值的個數或分幾次回測。
 - 值也可以是條件要看的天數，例 `{"exit_when":"close < ROLL_MEAN($n, close)","grid":{"n":[20,60]}}`：各組都從暖機最長那一組的起算日開始算。
 - 每一組都跑。同公式、同投組參數的各組比 `grid_by`（排序算式，預設 `apx.SHARPE`；11.3），留一組；它用的那組寫在報告的 `program.exit_when`，各組的數字在工作摘要的 `exit_grid`。
 - 每一組算一次多重檢定的試驗（10.3）。
-- 只要「在原值附近找」就把門檻包起來：`{"exit_when":"pos.ret <= -apx.EVOLVE(0.08)"}` ＝ `{"exit_when":"pos.ret <= -$evolve1","grid":{"evolve1":[0.04,0.06,0.07,0.08,0.09,0.1,0.12,0.16]}}`（原值 × 1/2…2，同 10.1）；`apx.PICK(apx.EVOLVE(10), false)`、`apx.EVERY(apx.EVOLVE(21))` 這類整數照天數格點。只收包一個數字；包了算子的參數（要看幾天，例 `ROLL_MEAN(apx.EVOLVE(20), close)`）回 `E_EVOLVE_WINDOW`，改法給 `$名字`＋`grid` 的寫法。
 
-### 9.11a 搜尋的基本格：`pl`、`reb`、`n`、`wk`
+### 9.11a 回測的基本格：`pl`、`reb`、`n`、`wk`
 
-搜尋時每一棵樹都試一組「基本格」：做多門檻 × 換股天數 × 檔數（× 權重鍵）。沒寫時試做多門檻 160／170／180／190、換股 5／21 天、檔數 5／10（16 組）。每一軸都是投組算式裡的一個 `$名字`，值寫在同一份 `grid`；只給 `grid` 不寫算式也行。
+回測時每一棵樹都試一組「基本格」：做多門檻 × 換股天數 × 檔數（× 權重鍵）。沒寫時試做多門檻 160／170／180／190、換股 5／21 天、檔數 5／10（16 組）。每一軸都是投組算式裡的一個 `$名字`，值寫在同一份 `grid`；只給 `grid` 不寫算式也行。
 
 | 白話 | `portfolio` | 基本格 |
 |---|---|---|
@@ -1617,42 +1616,25 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 ---
 
-## 10. 搜尋
+## 10. 公式與要試的數值
 
-### 10.1 三種公式來源：`trees_from`
+### 10.1 給幾條公式、試幾個數值
 
-| 值 | 公式從哪來 | 另外要給 |
-|---|---|---|
-| `formulas` | 直接給公式文字 | `formulas=["…", …]` |
-| `nouns` | 列舉自訂函數的參數格點 × 輸入綁定 | `nouns=[{"name":"user.me.NEAR_HIGH","bind":{"x":"close"},"grid":{"n":[60,120]}}]` |
-| `sample` | 系統自己隨機生成（演算法搜尋） | `trees`（幾棵）、`seed`、`rounds` |
-
-- `nouns`：`bind` 把形式輸入對到欄（不給就試每個同單位的欄）；`grid` 蓋過定義檔的格點；格點 × 綁定最多 20,000 組。
 - `formulas`：每條在 plan 時就驗——編不過、根不是數值、暖機太長的都在 plan 回錯並指出是哪一條。
-- **公式裡的數字讓系統試**：要試的數字寫成 `$名字`，值放 `grid`（跟 9.11 投組規則的 `$名字` 同一份 `grid`）。例「動能的回看天數試半年和一年、都跳過最近一個月」：`formulas=["RET_SKIP($n, 21, close)"]`、`portfolio={"grid":{"n":[126,252]}}` → 兩棵樹 `RET_SKIP(126, 21, close)`、`RET_SKIP(252, 21, close)`，跟直接寫那兩條是同一棵樹（同一個身分、同一筆結果）。不用先裝自訂函數；`nouns`（自訂函數＋`bind`＋`grid`）是同一件事的舊寫法，照收、展開成同一批樹。
-- **同一份 `grid`、照位置分路**：分數公式裡的名字每組值是一棵樹；`hold`／`exposure`／`weight`／`exit_when`／`keep_when`／`exit_below`／`exit_above`／加減碼裡的名字每組值是同一棵樹的變體（9.11）。例「動能天數試 60、120，停損試 8%、10%」：`formulas=["RET($n, close)"]`、`portfolio={"exit_when":"pos.ret <= -$stop","grid":{"n":[60,120],"stop":[0.08,0.1]}}` → 兩棵樹、每棵兩組變體。同一個名字不能兩邊都寫（`E_GRID_SHARED`：兩邊各用自己的名字）。公式裡的名字：一個最多 256 個值、展開後最多 20,000 棵樹（同 `nouns`）；視窗長度也收（每組值是另一棵樹，暖機各自算）。plan 的 `effective.formula_grid` 寫用到的名字、寫了幾條、展開成幾條；組合順序是 `grid` 的第一個名字在最外層。
-- **讓系統在原值附近找：`apx.EVOLVE(…)`**（策略優化）：把准系統改的那一個數字或欄包起來，系統從原值附近取候選，每個候選一棵樹；拿掉 `apx.EVOLVE` 就是起點（同一個身分）。
-  - 包算子的參數：那個參數的格點上原值左右各兩格。例 `RET(apx.EVOLVE(60), close)` → 20、40、60、120、252 五棵，跟 `RET($n, close)`＋`grid {"n":[20,40,60,120,252]}` 是同一批樹、同一份結果。打包參數只動包的那一個（`RET_SKIP(252, apx.EVOLVE(21), close)` 只調 21）。
-  - 包常數：原值 × 1/2、3/4、7/8、9/8、5/4、3/2、2（天數、次數單位的常數照天數格點）。BOOL 常數與 0 沒有鄰居。
-  - 包欄：換成面板裡同單位、同類（每股值／總額、頻率、對齊相同）的每一欄。例 `CS_PCT(RET(20, apx.EVOLVE(close)))`。
-  - 候選整條要編得過、根是數值、回看守得住才列；一個都沒有＝`E_EVOLVE_EMPTY`（改法：往外包一層）。寫 `EVOLVE(…)` 也收；只收一個引數（`E_EVOLVE_ARGS`）。
-  - 一條可以包好幾個位置（各位置的候選相乘，原文第一個在最外層）；可以跟 `$名字` 一起用（`$名字` 先代入）。plan 的 `effective.formula_grid.evolve` 寫每個位置取了哪些值（`kind`：`param`／`const`／`leaf`）。
-  - 包一段算式（例 `apx.EVOLVE(CS_PCT(fund.roe))`）回 `APX_UNSUPPORTED`；選股範圍裡不收（`APX_UNSUPPORTED`：選股範圍的門檻用 `$名字`＋`grid` 分開試）。投組規則裡的門檻見 9.11。
+- **公式裡的數字各試一次**：要試的數字寫成 `$名字`，值放 `grid`（跟 9.11 投組規則的 `$名字` 同一份 `grid`）。例「動能的回看天數試半年和一年、都跳過最近一個月」：`formulas=["RET_SKIP($n, 21, close)"]`、`portfolio={"grid":{"n":[126,252]}}` → 兩棵樹 `RET_SKIP(126, 21, close)`、`RET_SKIP(252, 21, close)`，跟直接寫那兩條是同一棵樹（同一個身分、同一筆結果）。
+- **同一份 `grid`、照位置分路**：分數公式裡的名字每組值是一棵樹；`hold`／`exposure`／`weight`／`exit_when`／`keep_when`／`exit_below`／`exit_above`／加減碼裡的名字每組值是同一棵樹的變體（9.11）。例「動能天數試 60、120，停損試 8%、10%」：`formulas=["RET($n, close)"]`、`portfolio={"exit_when":"pos.ret <= -$stop","grid":{"n":[60,120],"stop":[0.08,0.1]}}` → 兩棵樹、每棵兩組變體。同一個名字不能兩邊都寫（`E_GRID_SHARED`：兩邊各用自己的名字）。公式裡的名字：一個最多 256 個值、展開後最多 20,000 棵樹；視窗長度也收（每組值是另一棵樹，暖機各自算）。plan 的 `effective.formula_grid` 寫用到的名字、寫了幾條、展開成幾條；組合順序是 `grid` 的第一個名字在最外層。
 - 同一棵樹（展開後相同）只算一次。
 
 每棵樹另外試一組投組設定（基本格 16 組：換股天數 5／21、最多持股 5／10），`screen_pick` 從中挑一組。`rebalance_days`、`max_positions` 指定了，那一軸就固定成指定值。
 
 ### 10.2 入庫門檻
 
-門檻是「搜尋」的參數，不是公式的屬性：
+門檻是整次回測的參數，不是公式的屬性：
 
-| 來源 | 沒寫的門檻 |
+| 門檻 | 怎麼套 |
 |---|---|
-| 隨機生成 | 套預設值 |
-| 指定公式（`formulas`）、自訂函數格點（`nouns`） | 不套：每支照算、照記，不替使用者篩（只有整次回測一天都沒持股的不入庫，任何來源都一樣） |
-| 明寫的門檻（`screen`、`screen_pick`、`screen_gate`、`screen_admit`、`config`） | 任何來源都照套 |
-
-隨機生成的預設值：跨檔分數 ≥ 2,000 bp、時間分數 ≥ 2,500 bp、不重疊度 ≥ 5,000 bp、全期淨報酬 > 0、IC > 0、IC 的 t 值 ≥ 4（`config` 的 `min_ic_t`）。
+| 沒寫 | 不套：每支照算、照記，不替使用者篩（只有整次回測一天都沒持股的不入庫） |
+| 明寫的門檻（`screen`、`screen_pick`、`screen_gate`、`screen_admit`、`config`） | 照套 |
 
 ### 10.3 多重檢定的試驗數
 
@@ -1843,8 +1825,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 - 簡寫 `screen=[{"metric": …, "op": ">=", "value": …}]` 是幾個下限門檻的清單。
 - 風險原子與多重檢定原子在 `screen_gate` 照常用；寫在 `screen_pick` 時，讀它們的那一段等算出來才評（沒過換同一個公式的下一組）。`round_pbo` 只能寫在 `screen_gate`：那一段在一輪結束時評，沒過＝這一輪入庫的全部移出庫（例 `screen_gate="round_pbo <= 0.5"`）。
-- 設定檔的舊鍵是這幾條算式的簡寫：`w_cs`／`w_ts`／`w_novel`／`w_short`＝換 `apx.TOTAL` 的係數；`min_alpha_share`、`min_breadth_eff`＝`screen_pick` 的風險段；`mt_gate=block`＝`screen_pick` 加 `mt_dsr >= min_dsr_bp/10000 && mt_ic_padj <= max_ic_padj_bp/10000`；`pbo_block=1`＝`screen_gate` 加 `round_pbo * 10000 <= max_pbo_bp`。
-- 報告工作（`submit_report`）挑哪幾支也是這兩條：`screen_gate`＝入庫的支裡哪些出報告、`grid_by`＝排序（大的在前、算不出數的排最後、同值照庫的順序；預設 `ic_t_x100`），取前 `top` 支（0＝全部）。值讀 `validation.json` 每支的篩選原子與 `apx.*`；不能用 `check.*`。舊鍵 `min_ic_t=X` 是 `screen_gate="ic_t_x100 / 100 >= X"` 的簡寫（跟 `screen_gate` 二選一）。例：`{"library":"L1","top":3,"screen_gate":"ic_t_x100 >= 300 && max_dd_1e6 <= 250000","grid_by":"apx.SHARPE"}`。
+- 報告工作（`submit_report`）挑哪幾支也是這兩條：`screen_gate`＝入庫的支裡哪些出報告、`grid_by`＝排序（大的在前、算不出數的排最後、同值照庫的順序；預設 `ic_t_x100`），取前 `top` 支（0＝全部）。值讀 `validation.json` 每支的篩選原子與 `apx.*`；不能用 `check.*`。例：`{"library":"L1","top":3,"screen_gate":"ic_t_x100 >= 300 && max_dd_1e6 <= 250000","grid_by":"apx.SHARPE"}`。
 
 ### 11.4 自訂指標 `apx.metric.v1`
 
@@ -1891,7 +1872,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | run 的 `with`：`PERIOD(起, 迄)`、`ROLLING_OOS(is, oos, k)`、`ROLLING_IS(is, oos, k)`、`SPLIT(n, k)` | 只在某段日期整支重跑；`k` 寫 `win`＝每段跑一次（walk-forward、分段） |
 | 舊欄 `interval`、`windows`、`cost_bp`、`p_long`、`p_short`、`rebalance_days`、`weight_mode`、`max_positions`、`max_weight_bp`、`max_turnover_bp` | 照收，等於上面兩列的寫法（`p_short` 的新寫法等放空規則） |
 
-**內建檢驗**（都是定義檔，可用 `stock_formula_help topic=check name=…` 看全文）：
+**內建檢驗**（都是定義檔，可用 `backtest help="check: …"` 看全文）：
 
 | 名字 | 做什麼 | 參數（預設） | 通過條件 |
 |---|---|---|---|
@@ -1919,7 +1900,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 ### 11.6 自己組一個檢驗：`apx.check.v1`
 
-內建的 8 個檢驗本身就是這種定義檔（`stock_formula_help topic=check name=PEER_SWAP` 看全文），用戶寫的檢驗跟它們走同一條路。一個檢驗＝「換哪些條件重跑幾次」＋「從重跑的結果算幾個整數」＋「整數要滿足的條件」。
+內建的 8 個檢驗本身就是這種定義檔（`backtest help="check: PEER_SWAP"` 看全文），用戶寫的檢驗跟它們走同一條路。一個檢驗＝「換哪些條件重跑幾次」＋「從重跑的結果算幾個整數」＋「整數要滿足的條件」。
 
 ```json
 {"schema": "apx.check.v1", "name": "user.local.HALVES", "version": 1,
@@ -1970,7 +1951,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | `DROP_BOTTOM_HELD(run, k)` | 選股範圍 | 拿掉 run 裡賠最多的 k 檔重跑。等於 `!CS_TOPK(k, NEG(HELD_RET(run)))` |
 | `DROP_MOST_HELD(run, k)` | 選股範圍 | 拿掉 run 裡抱最久的 k 檔重跑。等於 `!CS_TOPK(k, HELD_DAYS(run))` |
 | `HELD_RET(run)`、`HELD_DAYS(run)` | 選股範圍條件裡的值 | run 每檔的持有報酬和（那條回測自己記在這檔上的每一段報酬加總：續抱日全日、隔天開盤成交日的隔夜或盤中段、觸價出場那一段；RATIO）、持有天數（收盤持有的天數，COUNT）。每檔一個值、每天相同，沒持有過＝0；不帶權重 |
-| `RETUNE(f)` | 分數 | 同一支公式、每個天數引數 ×f／100（往下取整）後重算的分數，在這次重跑的範圍裡排名。天數引數＝第 4 章標 N 的引數（日數、期數、`RWIN`／`EWIN`／`RWIN_PCT` 的期數）與演算法型的視窗 W；改完夾到那個算子的合法範圍（例 `ROLL_STD` 2..1,260、`EMA` 2..84、`RET_SKIP` 的 N 要大於 M），夾過的次數寫進檢驗紀錄 `clamped`。f 1..1000；`RETUNE(100)`＝不換 |
+| `RETUNE(f)` | 分數 | 同一支公式、每個天數引數 ×f／100（往下取整）後重算的分數，在這次重跑的範圍裡排名。天數引數＝第 4 章標 N 的引數（日數、期數、`RWIN`／`EWIN`／`RWIN_PCT` 的期數）與 4.12 節的視窗 W；改完夾到那個算子的合法範圍（例 `ROLL_STD` 2..1,260、`EMA` 2..84、`RET_SKIP` 的 N 要大於 M），夾過的次數寫進檢驗紀錄 `clamped`。f 1..1000；`RETUNE(100)`＝不換 |
 | `RETUNE_AT(i, f)` | 分數 | 只改第 i 個天數引數（0 起，照公式的文字順序；同一個子式出現幾次都只算一個）。`prog.n_windows`＝這支公式天數引數的個數 |
 | `SCORE_NOISE(k, amp_bp)` | 分數 | 名次加雜訊再選，等於 `SCORE(ADD(CS_PCT(score), MUL(amp_bp / 10000, NOISE(k))))`。雜訊只由（k、日、檔）決定，跟 `RANDOM_HALF`、`SHUFFLE`、`BOOTSTRAP` 同一套：重跑逐位相同、寫在哪份檢驗或哪個 run 都一樣，k 不同是另一份 |
 | `COST(算式)` | 成本 | 單邊成本（bp）換成算式的值；`cost` 代表原本的，例 `COST(cost * 3)`、`COST(cost * c.k)` |
@@ -2031,14 +2012,14 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 - `body`＝一項或幾項 `with`（逗號分隔），參數寫 `$名字`（只能用自己 `params` 宣告的）；可以用別的用戶變換（最多 8 層）。沒有 `inputs`。
 - run 的 `with` 整項寫 `user.local.BIG_LATE(2)`：引數照 `params` 的順序，後面的可省＝預設；可以帶這個 run 的 `vary` 變數（`user.local.BIG_LATE(bl.n)`，每個值一種變換）。釘版本寫 `user.local.BIG_LATE@1(2)`。
-- 存法同自訂函數（驗 → 存）；回測或搜尋帶用到它的檢驗時，存好的變換一起送給引擎，不佔 8 個檢驗的名額。
+- 寫法同自訂函數；回測帶用到它的檢驗時，存好的變換一起送給引擎，不佔 8 個檢驗的名額。
 - 錯誤碼：`E_XFN`（不是 `TRANSFORM`、沒有 `body`、有 `inputs`、一層套一層超過 8 層）、引數個數不對回 `E_WITH_TYPE`（帶寫法，同官方保留函數）、`E_PARAM`（`body` 用了沒宣告的 `$名字`）、沒有那一版回 `E_WITH_UNKNOWN`；`body` 每一項照 `with` 的規則驗（同上表的錯誤碼），都帶位置與可貼的改法。
 
 **檢驗的身分與檢驗帳。**
 
 - 一個檢驗的身分＝名字@版本＋正規化定義的 `content_hash`＋參數值＋那把尺（用到不帶尺的 `PEER_SWAP()`、`PEER_SIDE()`、`PEER_IDX()` 才算）＋種子 `val_alt_seed`＋用到的用戶變換名字@版本。
 - 檢驗紀錄（結果庫 `validation.json` 每支候選的 `checks`）在用戶檢驗、或變換帶引數時，`name`、`version` 後面多三欄：`id`（身分，16 位十六進位）、`uses`（用到的用戶變換名字@版本）、`seed`。內建 8 個的紀錄跟以前逐 byte 相同。
-- `env.n_checks_tried`＝這支候選在這個結果庫裡、這次搜尋之前跑過幾種不同的檢驗；`env.n_checks_pass`＝其中過了幾種。同一個身分跑幾次算一種、過過一次就算過；內建以名字@版本算；沒有結果庫時是無效（沒有這個量）。內建檢驗都不讀它們。
+- `env.n_checks_tried`＝這支候選在這個結果庫裡、這次回測之前跑過幾種不同的檢驗；`env.n_checks_pass`＝其中過了幾種。同一個身分跑幾次算一種、過過一次就算過；內建以名字@版本算；沒有結果庫時是無效（沒有這個量）。內建檢驗都不讀它們。
 - 檢驗的重跑不是試驗、不進多重檢定的試驗數。要扣「同一支策略換很多種檢驗、過一個就收」，自己寫進 `pass`（例 `tried <= 3 && …`）。
 
 **第 2 步：要切時間就在 `with` 寫區間。**`ROLLING_IS(504, 126, win)`、`ROLLING_OOS(504, 126, win)`：從最後一天起每 126 天往前切一段、樣本內 504 天緊鄰在前，每段跑一次；`SPLIT(4, win)`：全期等分 4 段。舊寫法（頂層 `windows`＋`interval`）照收。
@@ -2047,7 +2028,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 **第 4 步：寫通過條件（`pass`）。**
 
-**第 5 步：驗、存、用。**`stock_formula_help topic=validate document={…}` 驗（回每一個錯）→ `my_stock_strategies_change action=install document={…}` 存 → 回測或搜尋帶 `checks=["user.local.HALVES"]`；帶參數照定義檔 `params` 的順序寫在括號裡 `checks=["user.local.HALVES(3000)"]`。同一支策略最多 8 個檢驗。
+**第 5 步：用。**回測帶 `checks=["user.local.HALVES"]`；帶參數照定義檔 `params` 的順序寫在括號裡 `checks=["user.local.HALVES(3000)"]`。同一支策略最多 8 個檢驗。
 
 檢驗算式的值是整數或比值：除以 0、% 0 → 無效（輸出記 null、檢驗不過）；比較與邏輯回 0／1。
 
@@ -2095,19 +2076,12 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | `name` | `user.<作者小寫>.<大寫名>` |
 | `version` | ≥ 1 的整數。`name@version` 不可變：同內容再裝一次沒有動作，不同內容要換版本號 |
 | `inputs` | 形式輸入：`name` 與 `unit`（單位名，或 `X`＝任意數值單位）。可以沒有 |
-| `params` | 整數參數：`name`、`default`，可帶 `min`、`max`、`grid`（搜尋時要試的值） |
+| `params` | 整數參數：`name`、`default`，可帶 `min`、`max`、`grid`（回測時要試的值） |
 | `body` | 定義式：第 2 章的文法；用 `$參數名` 代參數、形式輸入名代輸入的子樹 |
 | `out_unit` | 展開後根的單位；要跟實際的一致 |
 | `description` | 說明 |
 
 ### 12.2 怎麼寫、怎麼呼叫
-
-| 工具 | 做什麼 |
-|---|---|
-| `stock_formula_help topic=define` | 格式與例子 |
-| `stock_formula_help topic=validate document={…}` | 只檢查、不存：回展開後的原子式、暖機、層級；或每一個錯誤（代碼、欄位、位置、提示、最接近的名字） |
-| `my_stock_strategies_change action=install document={…}` | 存檔 |
-| `stock_formula_help topic=definitions`／`get` | 列出、讀回 |
 
 呼叫：`user.<作者>.NAME(參數…, 輸入…)`。
 
@@ -2129,17 +2103,6 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 `out_unit` 是 BOOL、不帶 `inputs`、body 用到代碼欄或 `in {…}` 的自訂函數是**條件名詞**：只用在條件（選股範圍、`hold`），不能放進分數公式。
 
 例：把種子籃子存起來，body＝`GSUM(CORR_GROUP(RATIO(close, LAG(1, close))), symbol in {"2330", "2382", "3231"}) > 0`；之後寫 `universe="user.<你>.NAME()"` 或 `universe="!FILL(user.<你>.NAME(), 0:BOOL)"`。
-
-### 12.5 拿自訂函數去搜尋
-
-`trees_from="nouns"`：列舉參數格點 × 輸入綁定，一組一棵樹。
-
-```json
-{"trees_from": "nouns",
- "nouns": [{"name": "user.me.NEAR_HIGH", "bind": {"x": "close"}, "grid": {"n": [60, 120]}}]}
-```
-
-這是 2 棵樹。`bind` 不給：每個同單位的欄都試一次。
 
 ---
 
@@ -2172,7 +2135,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | 250 | `CS_RANK_CHG`、`CS_RANK_MEAN`、`EV_POST_N`、`EV_DAYS_SINCE` |
 | 84 | `EMA`（暖機 3N−1） |
 | 756 | `SMOOTH` 的暖機步數 K |
-| 256 | 演算法型的視窗 W |
+| 256 | 4.12 節的視窗 W |
 | 12 | `RWIN`、`RWIN_PCT` 的期數 k |
 | 20 | `EWIN` 的期數 k |
 | 100 | `CS_QCUT` 的桶數、`CS_WINZ` 的 k、`WQUANT`、`GQUANT` 的 q |
@@ -2206,10 +2169,8 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 | `CORR_SEED` 的種子數 | 1..64 |
 | 選股範圍逐檔列的代號 | 20 檔（整條條件合計） |
 | 持股規則（`exit_when`、`keep_when`、`add_when`、`cut_when`）裡一段讀 `pos.*` 的算式 | 同時要記的中間值 ≤ 15 個（超過就拆成幾個比較用 `&&`、`\|\|` 接） |
-| 自訂函數格點 × 綁定 | 20,000 組 |
 | 門檻格點 `grid` | 投組規則的名字：基本格組數 × 門檻組數 ≤ 32,767；分數公式的名字：每個 1..256 個值、展開後最多 20,000 棵樹 |
 | 檢驗 | 一支策略 8 個檢驗；一個檢驗 8 次重跑、16 個輸出、32 段；一次重跑展開的成員（視窗段數 × `vary` 各變數的值數）最多 4,096 |
-| `rounds` | 1..1,000 |
 | 投組參數 | 第 9.2 節的值域 |
 
 ---
@@ -2224,8 +2185,8 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 |---|---|---|
 | `APX_SYNTAX` | 括號或逗號不對、公式不完整、`?:` 少了 `:`、不認得的字元、數字格式不對、公式後面多了東西 | 檢查括號與逗號；`NAME(參數…, 輸入…)`；`條件 ? 值1 : 值2` |
 | `APX_SYNTAX` | 公式只是常數 | 至少要有一個欄 |
-| `APX_UNKNOWN_COLUMN` | 面板沒有這一欄 | 用 `stock_formula_help topic=column` 查欄鍵；回應附最接近的欄名 |
-| `APX_UNKNOWN_NOUN` | 名字不是算子、別名，也不是已安裝的自訂函數 | 用 `stock_formula_help topic=noun query=…` 查；回應附最接近的名字。別家語言的名字與小寫的名字附照這條寫好的寫法、`user.*` 沒安裝的附安裝的定義檔形狀（2.7） |
+| `APX_UNKNOWN_COLUMN` | 面板沒有這一欄 | 用 `backtest help="column"` 查欄鍵；回應附最接近的欄名 |
+| `APX_UNKNOWN_NOUN` | 名字不是算子、別名，也不是已安裝的自訂函數 | 用 `backtest help="…"` 查；回應附最接近的名字。別家語言的名字與小寫的名字附照這條寫好的寫法、`user.*` 沒安裝的附安裝的定義檔形狀（2.7） |
 | `APX_UNKNOWN_PARAM` | `$名字` 沒宣告，或用在自訂函數的 body 以外 | `$參數` 要在 `params` 宣告，而且只能出現在 body |
 | `APX_UNIT_MISMATCH` | 單位不合（例 PRICE ＋ QTY、QTY × QTY） | 兩邊換成同單位或不帶單位的數：`RATIO(a, b)`、`CS_PCT(x)`；成交金額用欄 `px.turnover` |
 | `APX_UNIT_MISMATCH` | 一邊是價或每股值（PRICE）、一邊是公司總額（AMOUNT） | 每股值寫 `FN_PS(總額, shares)`；總額比市值寫 `RATIO(總額, fund.mktcap)` |
@@ -2289,16 +2250,13 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 | 代碼 | 什麼時候 | 怎麼改 |
 |---|---|---|
-| `E_UNKNOWN_NAME` | 不是原子、序列、形式輸入或定義式 | 回應附「你是不是要…」；`stock_formula_help topic=metric` |
+| `E_UNKNOWN_NAME` | 不是原子、序列、形式輸入或定義式 | 回應附「你是不是要…」；`backtest help="metric"` |
 | `E_UNKNOWN_FN` | 不認得的函式；篩選槽寫了分數公式的大寫名字（`ROLL_MEAN(3, r)`、`WSUM`） | 11.1 的函式表；回應附這個槽的寫法（2.8） |
 | `E_FN_AS_VALUE` | 函式型定義式沒加括號當值用 | `apx.SHARPE_OF(r)` |
 | `E_ARITY`、`E_ARGS` | 引數個數不對 | |
 | `E_CYCLE` | 定義式互相引用成環 | |
 | `E_CHECK_STAGE` | `check.*` 用在 `screen_pick`／`grid_by`，或門檻用了 `check.*` 卻沒開檢驗 | 寫在門檻 `screen_gate`、`checks` 開那個檢驗 |
 | `E_NO_BENCH` | 門檻 `screen_gate`／`screen_pick`／`screen_admit` 用了大盤基準（序列 `b`、`apx.BEAT_B_ANN`、`apx.B_ANN`、`apx.EXCESS_B_ANN`、`apx.IR_B`、`apx.BETA_B`、`apx.YEARS_BEAT_B`），而面板沒有含息大盤欄 `mkt.idx_tr`：那一項每支候選都沒有值，計畫就回錯（不照跑一次注定 0 支） | 拿掉那一項，或改不靠大盤欄的寫法（例 `apx.ANN_RET >= 0.15`）；面板補上大盤欄後原寫法照收 |
-| `E_EVOLVE_ARGS` | `apx.EVOLVE` 不是一個引數 | 回應的 `fix` 是改好的整條（兩個以上各包一個） |
-| `E_EVOLVE_EMPTY` | `apx.EVOLVE` 包的東西沒有鄰居（BOOL 常數、0、面板沒有第二個同類的欄、格點上回看守得住的只有它） | 回應的 `fix` 是往外包一層的整條 |
-| `E_EVOLVE_WINDOW` | 投組規則裡包了算子的參數（要看幾天） | 回應的 `fix` 是 `$名字`＋`grid` 的寫法；或把那個視窗搬進分數公式 |
 | `E_RESERVED`、`E_NAMESPACE`、`E_NAME` | 定義檔的名字不合 | `user.<作者>.NAME`；`apx.*` 是保留的 |
 | `E_DUP`、`E_HASH` | 同名同版本但內容不同 | `version` +1 |
 | `APX_CHECK_*` | 檢驗定義檔的錯（`E_EXPR`、`E_UNIT`、`E_PARAM`、`E_INTERVAL`、`E_WINDOWS`、`E_VARY`、`E_RESOURCE`、`E_CHECK_ATOM_PLACE`（變換放錯地方）、`E_CHECK_LANG`（`with` 寫成小寫篩選語言）、`E_RET_MIX`、`E_WITH_TYPE`（`with` 的一項不是條件；報酬要包 `RETURNS(…)`）、`E_WITH_TWICE`（一個 run 換了兩次報酬）、`E_WITH_UNKNOWN`（沒有這個變換，附最接近的名字）、`E_RET_UNIT`（`RETURNS` 的算式不是 RATIO）、`E_UNIVERSE_EMPTY`（範圍平均每天不到 1 檔）、`E_RES_LIMIT`（一輪超過 2 種範圍或 2 種報酬，附已用的）、`E_DAYS_FIELD`（帶日子變換的 run 讀了跟部位有關的欄）、`E_OUTPUT`、`E_PASS`…加上 `APX_CHECK_` 前綴） | 回應帶路徑（例 `runs[1].interval`）、位置與建議 |
@@ -2320,28 +2278,28 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 
 ## 16. 附錄：完整範例
 
-每題是一組完整的 `stock_backtest` 引數（題號同範例庫 `examples.json`）。題庫六類各挑幾題。
+每題是一組完整的 `backtest` 引數（題號同範例庫 `examples.json`）。題庫六類各挑幾題。
 
 ### 16.1 選股範圍（U）
 
 **U03　過去 20 天每天都有成交、20 日均量超過 500 張的才選**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "universe": "COUNT(20, volume > 0) >= 20 && ROLL_MEAN(20, volume) > 500000"}
 ```
 
 **U12　收盤剛站上 250 日均線（20 天內才站上）的才選**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "universe": "close > ROLL_MEAN(250, close) && COUNT(20, close > ROLL_MEAN(250, close)) < 20"}
 ```
 
 **U16　只選市值前 30%，但不要台積電、鴻海**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "universe": "CS_PCT(fund.mktcap) >= 0.7 && !(symbol in {\"2330\", \"2317\"})"}
 ```
 
@@ -2350,29 +2308,25 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **R01　資本額相近的互比：市值切 10 組，組內比 20 日漲幅**
 
 ```json
-{"trees_from": "formulas",
- "formulas": ["SUB(RET(20, close), RATIO(GSUM(CS_QCUT(10, fund.mktcap), RET(20, close)), GSUM(CS_QCUT(10, fund.mktcap), MASK(VALID(RET(20, close)), 1:RATIO))))"]}
+{"formulas": ["SUB(RET(20, close), RATIO(GSUM(CS_QCUT(10, fund.mktcap), RET(20, close)), GSUM(CS_QCUT(10, fund.mktcap), MASK(VALID(RET(20, close)), 1:RATIO))))"]}
 ```
 
 **R04　季報公布後第 5 個交易日，照公布以來的漲幅排名**
 
 ```json
-{"trees_from": "formulas",
- "formulas": ["MASK(LAG(5, EV_CHANGE(revenue)), RATIO(close, LATCH(EV_CHANGE(revenue), LAG(1, close))))"]}
+{"formulas": ["MASK(LAG(5, EV_CHANGE(revenue)), RATIO(close, LATCH(EV_CHANGE(revenue), LAG(1, close))))"]}
 ```
 
 **R13　毛利率連續 3 季上升的，照最近一季上升幅度排**
 
 ```json
-{"trees_from": "formulas",
- "formulas": ["MASK(RATIO(fund.gross, revenue) > RWIN(1, 0, RATIO(fund.gross, revenue)) && RWIN(1, 0, RATIO(fund.gross, revenue)) > RWIN(2, 0, RATIO(fund.gross, revenue)) && RWIN(2, 0, RATIO(fund.gross, revenue)) > RWIN(3, 0, RATIO(fund.gross, revenue)), RWIN(1, 7, RATIO(fund.gross, revenue)))"]}
+{"formulas": ["MASK(RATIO(fund.gross, revenue) > RWIN(1, 0, RATIO(fund.gross, revenue)) && RWIN(1, 0, RATIO(fund.gross, revenue)) > RWIN(2, 0, RATIO(fund.gross, revenue)) && RWIN(2, 0, RATIO(fund.gross, revenue)) > RWIN(3, 0, RATIO(fund.gross, revenue)), RWIN(1, 7, RATIO(fund.gross, revenue)))"]}
 ```
 
 **R15　價值、品質、動能三個因子等權排名**
 
 ```json
-{"trees_from": "formulas",
- "formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
+{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
 ```
 
 ### 16.3 熱度與籌碼（H）
@@ -2380,21 +2334,19 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **H04　連續 3 天量增價漲**
 
 ```json
-{"trees_from": "formulas",
- "formulas": ["MASK(COUNT(3, volume > LAG(1, volume) && close > LAG(1, close)) >= 3, RET(3, close))"]}
+{"formulas": ["MASK(COUNT(3, volume > LAG(1, volume) && close > LAG(1, close)) >= 3, RET(3, close))"]}
 ```
 
 **H05　冷卻後再起：曾經爆量、之後至少 20 天量縮，今天再度爆量**
 
 ```json
-{"trees_from": "formulas",
- "formulas": ["MASK(VOL_RATIO(20, volume) >= 3 && COUNT(20, LAG(1, VOL_RATIO(20, volume) >= 3)) == 0 && COUNT(120, VOL_RATIO(20, volume) >= 3) >= 2, VOL_RATIO(20, volume))"]}
+{"formulas": ["MASK(VOL_RATIO(20, volume) >= 3 && COUNT(20, LAG(1, VOL_RATIO(20, volume) >= 3)) == 0 && COUNT(120, VOL_RATIO(20, volume) >= 3) >= 2, VOL_RATIO(20, volume))"]}
 ```
 
 **H03　法人同步買的一群：用外資買賣超的相關性分群，群近 5 日合計買超最多的優先**
 
 ```json
-{"trees_from": "formulas", "formulas": ["GSUM(CORR_GROUP(foreign_net), WSUM(5, foreign_net))"]}
+{"formulas": ["GSUM(CORR_GROUP(foreign_net), WSUM(5, foreign_net))"]}
 ```
 
 ### 16.4 回測（B）
@@ -2402,7 +2354,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **B03　等權大盤跌破 200 日均線就降到五成持股**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "portfolio": {"max_positions": 10, "rebalance_days": 21,
                "exposure": "EW_INDEX(close) < ROLL_MEAN(200, EW_INDEX(close)) ? 0.5 : 1"}}
 ```
@@ -2410,7 +2362,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **B09　買進後跌 8% 停損、漲 20% 停利**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "portfolio": {"max_positions": 10, "rebalance_days": 21,
                "exit_when": "pos.ret <= -0.08 || pos.ret >= 0.2"}}
 ```
@@ -2418,14 +2370,14 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **B13　緩衝區：排進前 10 名才買、掉出前 30 名才賣**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "portfolio": {"max_positions": 10, "rebalance_days": 21, "keep_when": "pos.rank <= 30"}}
 ```
 
 **B19　依 20 日均成交金額加權，但單檔最多 10%**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "portfolio": {"max_positions": 20, "rebalance_days": 21, "max_weight": 10,
                "weight": "ROLL_MEAN(20, px.turnover)"}}
 ```
@@ -2435,21 +2387,21 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **F04　每一年都要贏同範圍等權平均**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "screen_gate": "min(by_sum(year, r - m)) > 0"}
 ```
 
-**F01　年化報酬 ÷ 最大回撤至少 1 才收**（先用 `stock_formula_help topic=validate_change` 安裝 11.4 的 `user.local.ROMAD`）
+**F01　年化報酬 ÷ 最大回撤至少 1 才收**（先有 11.4 的 `user.local.ROMAD`）
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "screen_gate": "user.local.ROMAD >= 1"}
 ```
 
 **F09　同類股替換後報酬至少保留五成**
 
 ```json
-{"trees_from": "formulas", "formulas": ["RET(60, close)"],
+{"formulas": ["RET(60, close)"],
  "checks": ["peer_swap"], "check_params": {"PEER_SWAP.keep_bp": 5000}}
 ```
 
@@ -2458,26 +2410,24 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **W08　星期一跌最多的股票，星期二買**
 
 ```json
-{"trees_from": "formulas", "formulas": ["MASK(WEEKDAY() == 0, NEG(RET(1, close)))"],
+{"formulas": ["MASK(WEEKDAY() == 0, NEG(RET(1, close)))"],
  "portfolio": {"max_positions": 10, "rebalance_when": "WEEKDAY() == 0"}}
 ```
 
 **W12　過去 5 年每年 12 月都上漲的股票**
 
 ```json
-{"trees_from": "formulas",
- "formulas": ["MASK(COUNT(1260, MONTH() == 1 && TDAY_OF_MONTH() == 1 && AT_MONTH_START(LAG(1, close)) > AT_MONTH_START(LAG(1, AT_MONTH_START(LAG(1, close))))) >= 5, RET(20, close))"]}
+{"formulas": ["MASK(COUNT(1260, MONTH() == 1 && TDAY_OF_MONTH() == 1 && AT_MONTH_START(LAG(1, close)) > AT_MONTH_START(LAG(1, AT_MONTH_START(LAG(1, close))))) >= 5, RET(20, close))"]}
 ```
 
 **W14　用「月營收年增」的相關性分群，群內比股價 20 日漲幅，只看跟群平均落差最大的**
 
 ```json
-{"trees_from": "formulas",
- "formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
+{"formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, 1, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
 ```
 
 **R17　自己組 14 日 RSI，越低越前**（先安裝 12.1 的 `user.local.RSI`）
 
 ```json
-{"trees_from": "formulas", "formulas": ["NEG(user.local.RSI(42, close))"]}
+{"formulas": ["NEG(user.local.RSI(42, close))"]}
 ```

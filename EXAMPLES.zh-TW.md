@@ -1,64 +1,22 @@
 # VQL 範例庫：白話 → 寫法
 
-每一題是一組完整的回測引數（`stock_backtest` 的 `formulas`、`universe`，其餘放 `advanced`），照抄就能出計畫。機器讀的同一份在 `examples.json`。示範條件、回測規則、篩選或檢驗的題目，分數用 `RET(60, close)` 代替。每題只寫客戶原話講到的條件，沒講的不加。
+每一題是一組完整的回測引數。機器讀的同一份在 `examples.json`。示範條件、回測規則、篩選或檢驗的題目，分數用 `RET(60, close)` 代替。每題只寫客戶原話講到的條件，沒講的不加。
 
 VQL 做四件事，範例照這四件找：
 
 | 事 | 寫在哪 | 範例 |
 |---|---|---|
-| 搜尋策略 | `formulas`（自己給幾條）、`trees_from=nouns`（自訂函數的參數格點）、`trees_from=sample`（系統隨機生成，在 MCP 走 `gpu_algo_stock_search`；`config.sample_new` 加抽大盤層與相關性群） | S |
+| 分數公式 | `formulas`：排名用的公式，可以一次給幾條；要試的數值寫成 `$名字` | S、R、H |
 | 回測策略 | 分數公式、`universe`、`portfolio`（換股、權重、出場、資金） | U、R、H、B、W |
 | 篩選策略 | `screen_gate`、`screen_pick`、`screen_admit`、自訂指標 `apx.metric.v1` | F01～F05、F08、F11、P |
 | 檢驗策略 | `checks`、`check_params`、自己組的 `apx.check.v1` | F06、F07、F09、F10、C |
 
-## 搜尋：一次試很多個公式
+## 幾個想法一起回測
 
 **S01　這三個想法一起回測，各自出結果**
 
 ```json
 {"formulas": ["RET_SKIP(252, 21, close)", "NEG(RVOL(60, close))", "FN_EP(eps, close)"]}
-```
-
-**S02　讓系統自己隨機生成 200 個公式來找**
-
-```json
-{"trees_from": "sample", "trees": 200, "seed": 7}
-```
-
-**S03　隨機生成時也抽大盤層的欄與表現相近的股票群**
-
-```json
-{"trees_from": "sample", "trees": 200, "seed": 7, "config": {"sample_new": 3}}
-```
-
-**S04　離 N 日高點的距離，N 試 60、120、250 三種**
-
-```json
-{"trees_from": "nouns", "nouns": [{"name": "user.local.NEAR_HIGH", "bind": {"x": "close"}, "grid": {"n": [60, 120, 250]}}]}
-```
-
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
-
-```json
-{"schema": "apx.noun.v1", "name": "user.local.NEAR_HIGH", "version": 1, "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "n", "default": 250, "min": 2, "max": 1260}], "body": "RATIO(x, ROLL_MAX($n, x))", "out_unit": "RATIO"}
-```
-
-**S05　動能的回看天數讓系統在 60 天附近找**
-
-```json
-{"formulas": ["RET(apx.EVOLVE(60), close)"]}
-```
-
-**S06　停損幅度讓系統在 8% 附近找**
-
-```json
-{"formulas": ["RET_SKIP(252, 21, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "exit_when": "pos.ret <= -apx.EVOLVE(0.08)"}}
-```
-
-**S07　同一個動能，價格欄換別的同類欄試試**
-
-```json
-{"formulas": ["CS_PCT(RET(60, apx.EVOLVE(close)))"]}
 ```
 
 ## 選股範圍
@@ -257,7 +215,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["NEG(user.local.RSI(42, close))"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.RSI", "version": 1, "description": "Wilder RSI（α = 1/14）", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "k", "default": 42, "min": 0, "max": 756}], "body": "RATIO(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), ADD(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), SMOOTH($k, 0.071429:RATIO, MAX2(NEG(DIFF(1, x)), 0:PRICE))))", "out_unit": "RATIO"}
@@ -335,7 +293,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["WSUM(20, SIGN(RET(1, close)))"]}
 ```
 
-**R32　動能的回看天數讓系統試：半年（126 天）和一年（252 天），都跳過最近一個月**
+**R32　動能的回看天數各試一次：半年（126 天）和一年（252 天），都跳過最近一個月**
 
 ```json
 {"formulas": ["RET_SKIP($n, 21, close)"], "portfolio": {"grid": {"n": [126, 252]}}}
@@ -347,7 +305,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RATIO(user.local.MACD_HIST(78, close), close)"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.MACD_HIST", "version": 1, "description": "MACD 柱 = DIF − DIF 的 EMA9；DIF = EMA12 − EMA26（α = 2/13、2/27、0.2）；單位：價格", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "k", "default": 78, "min": 0, "max": 756}], "body": "SUB(SUB(SMOOTH(0, 0.153846:RATIO, x), SMOOTH(0, 0.074074:RATIO, x)), SMOOTH($k, 0.2:RATIO, SUB(SMOOTH(0, 0.153846:RATIO, x), SMOOTH(0, 0.074074:RATIO, x))))", "out_unit": "PRICE"}
@@ -359,7 +317,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["NEG(user.local.BOLL_Z(20, close))"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.BOLL_Z", "version": 1, "description": "布林 Z = (x − n 日均) / n 日標準差（母體）；±2 = 布林上下緣；單位：倍數", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "n", "default": 20, "min": 2, "max": 1260}], "body": "RATIO(SUB(x, ROLL_MEAN($n, x)), ROLL_STD($n, x))", "out_unit": "RATIO"}
@@ -371,7 +329,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["NEG(user.local.KD_K(9, 27, high, low, close))"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.KD_K", "version": 1, "description": "KD 的 K：RSV = (c − n 日最低) / (n 日最高 − n 日最低)，K = RSV 的 1/3 平滑；0～1（×100 = 常見刻度）；D = SMOOTH(k, 0.333333:RATIO, K)", "inputs": [{"name": "h", "unit": "PRICE"}, {"name": "l", "unit": "PRICE"}, {"name": "c", "unit": "PRICE"}], "params": [{"name": "n", "default": 9, "min": 2, "max": 252}, {"name": "k", "default": 27, "min": 0, "max": 756}], "body": "SMOOTH($k, 0.333333:RATIO, RATIO(SUB(c, ROLL_MIN($n, l)), SUB(ROLL_MAX($n, h), ROLL_MIN($n, l))))", "out_unit": "RATIO"}
@@ -383,7 +341,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["NEG(RATIO(user.local.ATR(42, high, low, close), close))"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.ATR", "version": 1, "description": "Wilder ATR（α = 1/14）；真實區間 = max(h − l, |h − 昨收|, |l − 昨收|)；單位：價格", "inputs": [{"name": "h", "unit": "PRICE"}, {"name": "l", "unit": "PRICE"}, {"name": "c", "unit": "PRICE"}], "params": [{"name": "k", "default": 42, "min": 0, "max": 756}], "body": "SMOOTH($k, 0.071429:RATIO, MAX2(SUB(h, l), MAX2(ABS(SUB(h, LAG(1, c))), ABS(SUB(l, LAG(1, c))))))", "out_unit": "PRICE"}
@@ -591,7 +549,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "exit_when": "pos.ret <= -$stop || pos.ret >= $take", "grid": {"stop": [0.05, 0.08, 0.1], "take": [0.15, 0.2, 0.3]}}}
 ```
 
-**B21　從最高點回落幾 % 出場，6% 到 14% 讓系統自己找**
+**B21　從最高點回落幾 % 出場，6% 到 14% 每 2% 試一次**
 
 ```json
 {"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "exit_when": "pos.drawdown >= $dd", "grid": {"dd": {"from": 0.06, "to": 0.14, "step": 0.02}}}}
@@ -603,7 +561,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "exit_when": "pos.ret < -$k * ROLL_STD(20, RET(1, close)) || pos.days >= $n", "grid": {"k": [1.5, 2, 3], "n": [20, 40]}}}
 ```
 
-**B26　盤中停損停利的幅度讓系統試：跌到買進價的 90%、92%、95%，漲到 115%、125%**
+**B26　盤中停損停利的幅度各試一次：跌到買進價的 90%、92%、95%，漲到 115%、125%**
 
 ```json
 {"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "exit_below": "pos.entry * $floor", "exit_above": "pos.entry * $cap", "grid": {"floor": [0.9, 0.92, 0.95], "cap": [1.15, 1.25]}}}
@@ -695,7 +653,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "screen_gate": "user.local.ROMAD >= 1"}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.metric.v1", "requires": "apx-std>=1.1", "name": "user.local.ROMAD", "version": 1, "description": "年化報酬 ÷ 最大回撤", "inputs": [], "body": "apx.ANN_RET / apx.MAX_DD", "unit": "", "direction": "max", "group": "mine"}
@@ -713,7 +671,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "screen_gate": "user.local.UNDERWATER <= 250"}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.metric.v1", "requires": "apx-std>=1.1", "name": "user.local.UNDERWATER", "version": 1, "description": "最長水下天數", "inputs": [], "body": "streak(drawdown_nav(r) > 0)", "unit": "days", "direction": "min", "group": "mine"}
@@ -743,7 +701,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "checks": ["user.local.HALVES"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.check.v1", "name": "user.local.HALVES", "version": 1, "description": "前後兩半 IC 同號", "windows": {"kind": "split", "n": 2}, "runs": [{"id": "seg", "interval": "window.seg"}], "outputs": {"seg_ic": "seg.ic_days > 0 ? seg.ic_x1e4 : 0", "lo": "AMIN(seg_ic)", "hi": "AMAX(seg_ic)"}, "pass": "lo > 0 || hi < 0"}
@@ -825,7 +783,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "checks": ["user.local.LAST_YEAR"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.check.v1", "name": "user.local.LAST_YEAR", "version": 1, "description": "最後 252 個交易日 IC 為正", "runs": [{"id": "late", "interval": {"begin": "env.n_days - 252", "end": "env.n_days"}}], "outputs": {"late_ic": "late.ic_days > 0 ? late.ic_x1e4 : 0"}, "pass": "late_ic > 0"}
@@ -837,7 +795,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "checks": ["user.local.BOTH_FREQ"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.check.v1", "name": "user.local.BOTH_FREQ", "version": 1, "description": "每 5 日與每 21 日換股的淨報酬都 > 0", "runs": [{"id": "rb", "vary": {"rebalance_days": [5, 21]}}], "outputs": {"worst": "AMIN(rb.net_ret_1e6)"}, "pass": "worst > 0"}
@@ -849,7 +807,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "checks": ["user.local.HALF_X3"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.check.v1", "name": "user.local.HALF_X3", "version": 1, "description": "隨機一半股票、單邊成本 ×3 的淨報酬 > 0", "runs": [{"id": "h", "universe": "universe.random_half", "cost_bp": "prog.cost_bp * 3"}], "outputs": {"r": "h.net_ret_1e6"}, "pass": "r > 0"}
@@ -861,7 +819,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "checks": ["user.local.TEN"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.check.v1", "name": "user.local.TEN", "version": 1, "description": "只持有 10 檔的淨報酬 > 0、最大回撤 ≤ $max_dd_bp", "params": [{"name": "max_dd_bp", "default": 4000, "min": 0, "max": 10000}], "runs": [{"id": "n10", "max_positions": "10"}], "outputs": {"r": "n10.net_ret_1e6", "dd_bp": "n10.max_dd_1e6 / 100"}, "pass": "r > 0 && dd_bp <= $max_dd_bp"}
@@ -873,7 +831,7 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "checks": ["user.local.WF2"]}
 ```
 
-先驗（`stock_formula_help topic=validate`）再存自訂定義（`my_stock_strategies_change action=install`）：
+自訂定義：
 
 ```json
 {"schema": "apx.check.v1", "name": "user.local.WF2", "version": 1, "description": "滾動兩段：IS 挑 p_long、OOS 淨報酬都 > 0", "windows": {"kind": "rolling", "is_days": 504, "oos_days": 252, "max": 2}, "runs": [{"id": "is", "interval": "window.is", "vary": {"p_long": [170, 180, 190]}}, {"id": "oos", "interval": "window.oos", "p_long": "WINNER(is, net_ret_1e6, p_long)"}], "outputs": {"oos_ret": "oos.net_ret_1e6", "ok": "ALL(oos_ret > 0)"}, "pass": "n_windows >= 2 && ok == 1"}

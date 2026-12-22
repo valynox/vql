@@ -1,6 +1,6 @@
 {
  "schema": "vql.examples.v1",
- "count": 148,
+ "count": 142,
  "items": [
   {
    "id": "U03",
@@ -494,8 +494,8 @@
   },
   {
    "id": "R32",
-   "zh": "動能的回看天數讓系統試：半年（126 天）和一年（252 天），都跳過最近一個月",
-   "en": "Let the system try momentum lookbacks of half a year (126 days) and one year (252 days), both skipping the latest month",
+   "zh": "動能的回看天數各試一次：半年（126 天）和一年（252 天），都跳過最近一個月",
+   "en": "Try momentum lookbacks of half a year (126 days) and one year (252 days), both skipping the latest month",
    "args": {
     "formulas": [
      "RET_SKIP($n, 21, close)"
@@ -1152,8 +1152,8 @@
   },
   {
    "id": "B21",
-   "zh": "從最高點回落幾 % 出場，6% 到 14% 讓系統自己找",
-   "en": "Trailing stop level between 6% and 14%, let the system find it",
+   "zh": "從最高點回落幾 % 出場，6% 到 14% 每 2% 試一次",
+   "en": "Trailing stop level between 6% and 14%, tried every 2%",
    "args": {
     "formulas": [
      "RET(60, close)"
@@ -1200,8 +1200,8 @@
   },
   {
    "id": "B26",
-   "zh": "盤中停損停利的幅度讓系統試：跌到買進價的 90%、92%、95%，漲到 115%、125%",
-   "en": "Let the system try intraday stop and take-profit levels: 90%, 92%, 95% and 115%, 125% of the entry price",
+   "zh": "盤中停損停利的幅度各試一次：跌到買進價的 90%、92%、95%，漲到 115%、125%",
+   "en": "Try intraday stop and take-profit levels: 90%, 92%, 95% and 115%, 125% of the entry price",
    "args": {
     "formulas": [
      "RET(60, close)"
@@ -1915,110 +1915,6 @@
      "RET_SKIP(252, 21, close)",
      "NEG(RVOL(60, close))",
      "FN_EP(eps, close)"
-    ]
-   }
-  },
-  {
-   "id": "S02",
-   "zh": "讓系統自己隨機生成 200 個公式來找",
-   "en": "Let the system generate 200 random formulas and search",
-   "args": {
-    "trees_from": "sample",
-    "trees": 200,
-    "seed": 7
-   }
-  },
-  {
-   "id": "S03",
-   "zh": "隨機生成時也抽大盤層的欄與表現相近的股票群",
-   "en": "Random generation that also samples market-level columns and groups of similar stocks",
-   "args": {
-    "trees_from": "sample",
-    "trees": 200,
-    "seed": 7,
-    "config": {
-     "sample_new": 3
-    }
-   }
-  },
-  {
-   "id": "S04",
-   "zh": "離 N 日高點的距離，N 試 60、120、250 三種",
-   "en": "Distance from the N-day high, trying N = 60, 120 and 250",
-   "args": {
-    "trees_from": "nouns",
-    "nouns": [
-     {
-      "name": "user.local.NEAR_HIGH",
-      "bind": {
-       "x": "close"
-      },
-      "grid": {
-       "n": [
-        60,
-        120,
-        250
-       ]
-      }
-     }
-    ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.noun.v1",
-     "name": "user.local.NEAR_HIGH",
-     "version": 1,
-     "inputs": [
-      {
-       "name": "x",
-       "unit": "PRICE"
-      }
-     ],
-     "params": [
-      {
-       "name": "n",
-       "default": 250,
-       "min": 2,
-       "max": 1260
-      }
-     ],
-     "body": "RATIO(x, ROLL_MAX($n, x))",
-     "out_unit": "RATIO"
-    }
-   ]
-  },
-  {
-   "id": "S05",
-   "zh": "動能的回看天數讓系統在 60 天附近找",
-   "en": "Let the system search the momentum lookback around 60 days",
-   "args": {
-    "formulas": [
-     "RET(apx.EVOLVE(60), close)"
-    ]
-   }
-  },
-  {
-   "id": "S06",
-   "zh": "停損幅度讓系統在 8% 附近找",
-   "en": "Let the system search the stop-loss level around 8%",
-   "args": {
-    "formulas": [
-     "RET_SKIP(252, 21, close)"
-    ],
-    "portfolio": {
-     "max_positions": 10,
-     "rebalance_days": 21,
-     "exit_when": "pos.ret <= -apx.EVOLVE(0.08)"
-    }
-   }
-  },
-  {
-   "id": "S07",
-   "zh": "同一個動能，價格欄換別的同類欄試試",
-   "en": "The same momentum on the other price columns of the same kind",
-   "args": {
-    "formulas": [
-     "CS_PCT(RET(60, apx.EVOLVE(close)))"
     ]
    }
   },
