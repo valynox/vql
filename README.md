@@ -2,7 +2,7 @@
 
 **ValTicker: <https://valticker.com>**
 
-VQL is the stock-selection language of [ValTicker](https://valticker.com). One language writes score formulas, stock pools, backtest rules, screening and checks. The author is usually an AI: a person describes a strategy in plain words, and the AI writes it in VQL through MCP.
+VQL is the stock-selection language of [ValTicker](https://valticker.com). One language writes score formulas, stock pools, backtest rules and result metrics. The author is usually an AI: a person describes a strategy in plain words, and the AI writes it in VQL through MCP.
 
 This repository publishes the language specification and the example library so that any AI model (and any person) can learn to write VQL.
 
@@ -14,7 +14,7 @@ This repository publishes the language specification and the example library so 
 | `VQL.zh-TW.md` | people (Traditional Chinese) | the same reference, section by section |
 | `vql.txt` | AI | compact plain-text edition of the whole language, one file to fetch |
 | `EXAMPLES.en.md`, `EXAMPLES.zh-TW.md` | people | the example library: plain words → complete arguments that produce a plan as is |
-| `examples.json` | machines | the same example library (`vql.examples.v1`: id, zh, en, args, definitions) |
+| `examples.json` | machines | the same example library (`vql.examples.v1`: id, zh, en, args) |
 
 This repository: <https://github.com/valynox/vql>. The AI edition as one plain-text file: <https://valticker.com/vql/vql.txt> (also <https://raw.githubusercontent.com/valynox/vql/main/vql.txt>).
 
@@ -39,7 +39,7 @@ Copyright (c) 2026 VALYNOX CO., LTD. The specification and the examples are lice
 
 **ValTicker 官網：<https://valticker.com>**
 
-VQL 是 [ValTicker](https://valticker.com) 的選股策略語言：一門語言寫分數公式、選股範圍、回測規則、篩選與檢驗。作者通常是 AI——人用白話講策略，AI 經 MCP 寫成 VQL。
+VQL 是 [ValTicker](https://valticker.com) 的選股策略語言：一門語言寫分數公式、選股範圍、回測規則與成績指標。作者通常是 AI——人用白話講策略，AI 經 MCP 寫成 VQL。
 
 這個 repo 公開語言規格與範例庫，讓任何 AI 模型（和任何人）都學得會寫 VQL。
 
@@ -51,7 +51,7 @@ VQL 是 [ValTicker](https://valticker.com) 的選股策略語言：一門語言�
 | `VQL.en.md` | 人（英文） | 同上，逐節對應 |
 | `vql.txt` | AI | 整個語言的純文字精簡版，抓一個檔就夠 |
 | `EXAMPLES.zh-TW.md`、`EXAMPLES.en.md` | 人 | 範例庫：白話 → 照抄就能出計畫的完整引數 |
-| `examples.json` | 機器 | 同一份範例庫（`vql.examples.v1`：id、zh、en、args、definitions） |
+| `examples.json` | 機器 | 同一份範例庫（`vql.examples.v1`：id、zh、en、args） |
 
 這個 repo：<https://github.com/valynox/vql>。給 AI 的純文字版（一個檔）：<https://valticker.com/vql/vql.txt>（也在 <https://raw.githubusercontent.com/valynox/vql/main/vql.txt>）。
 

@@ -1,15 +1,13 @@
 # VQL example library: plain words -> formula
 
-Each item is a complete set of backtest arguments. The same library, machine-readable, is `examples.json`. Items that show a condition, a backtest rule, a screen or a check use `RET(60, close)` as the score. Each item writes only the conditions in the user's own words, nothing added.
+Each item is a complete set of backtest arguments. The same library, machine-readable, is `examples.json`. Items that show a condition or a backtest rule use `RET(60, close)` as the score. Each item writes only the conditions in the user's own words, nothing added.
 
-VQL does four jobs; find examples by job:
+Find examples by job:
 
 | Job | Where it is written | Examples |
 |---|---|---|
 | Score | `formulas`: what stocks are ranked by, several at once if you like; values to try are written `$name` | S, R, H |
-| Backtest | score formula, `universe`, `portfolio` (rebalancing, weights, exits, money) | U, R, H, B, W |
-| Screen | `screen_gate`, `screen_pick`, `screen_admit`, user metric `apx.metric.v1` | F01-F05, F08, F11, P |
-| Check | `checks`, `check_params`, your own `apx.check.v1` | F06, F07, F09, F10, C |
+| Backtest | score formula, `universe`, `portfolio` (rebalancing, weights, exits, money) | U, R, H, B, F, W |
 
 ## Several ideas in one backtest
 
@@ -42,7 +40,7 @@ VQL does four jobs; find examples by job:
 **U07　Exclude financials and construction, common stocks only**
 
 ```json
-{"formulas": ["RET(60, close)"], "universe": "!(industry in {17, 14})", "common_only": true}
+{"formulas": ["RET(60, close)"], "universe": "!(industry in {17, 14})"}
 ```
 
 **U08　Pick only from my own list of 10 stocks**
@@ -242,13 +240,7 @@ VQL does four jobs; find examples by job:
 **R17　A self-built 14-day RSI, lower ranks higher**
 
 ```json
-{"formulas": ["NEG(user.local.RSI(42, close))"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.RSI", "version": 1, "description": "Wilder RSI（α = 1/14）", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "k", "default": 42, "min": 0, "max": 756}], "body": "RATIO(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), ADD(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), SMOOTH($k, 0.071429:RATIO, MAX2(NEG(DIFF(1, x)), 0:PRICE))))", "out_unit": "RATIO"}
+{"formulas": ["NEG(RATIO(SMOOTH(42, 0.071429:RATIO, MAX2(DIFF(1, close), 0:PRICE)), ADD(SMOOTH(42, 0.071429:RATIO, MAX2(DIFF(1, close), 0:PRICE)), SMOOTH(42, 0.071429:RATIO, MAX2(NEG(DIFF(1, close)), 0:PRICE)))))"]}
 ```
 
 **R18　Days of consecutive foreign net buying; more ranks higher**
@@ -269,10 +261,10 @@ User definition:
 {"formulas": ["CS_REL_PARENT(1, FN_EP(eps, close))"]}
 ```
 
-**R22　Price's deviation from its 5-year average, and how that deviation changed over a year**
+**R22　How the gap between the price and its 4-year average changed over one year**
 
 ```json
-{"formulas": ["DIFF(250, RATIO(close, ROLL_MEAN(1260, close)))"], "config": {"lookback_div": 2}}
+{"formulas": ["DIFF(250, RATIO(close, ROLL_MEAN(1000, close)))"]}
 ```
 
 **R24　Stocks of strong industries first; within one industry the larger market cap first (second sort key for ties)**
@@ -332,49 +324,25 @@ User definition:
 **R33　A self-built MACD histogram (12, 26, 9); larger as a share of price ranks higher**
 
 ```json
-{"formulas": ["RATIO(user.local.MACD_HIST(78, close), close)"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.MACD_HIST", "version": 1, "description": "MACD 柱 = DIF − DIF 的 EMA9；DIF = EMA12 − EMA26（α = 2/13、2/27、0.2）；單位：價格", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "k", "default": 78, "min": 0, "max": 756}], "body": "SUB(SUB(SMOOTH(0, 0.153846:RATIO, x), SMOOTH(0, 0.074074:RATIO, x)), SMOOTH($k, 0.2:RATIO, SUB(SMOOTH(0, 0.153846:RATIO, x), SMOOTH(0, 0.074074:RATIO, x))))", "out_unit": "PRICE"}
+{"formulas": ["RATIO(SUB(SUB(SMOOTH(0, 0.153846:RATIO, close), SMOOTH(0, 0.074074:RATIO, close)), SMOOTH(78, 0.2:RATIO, SUB(SMOOTH(0, 0.153846:RATIO, close), SMOOTH(0, 0.074074:RATIO, close)))), close)"]}
 ```
 
 **R34　A self-built 20-day Bollinger z (standard deviations from the middle band); lower ranks higher**
 
 ```json
-{"formulas": ["NEG(user.local.BOLL_Z(20, close))"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.BOLL_Z", "version": 1, "description": "布林 Z = (x − n 日均) / n 日標準差（母體）；±2 = 布林上下緣；單位：倍數", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "n", "default": 20, "min": 2, "max": 1260}], "body": "RATIO(SUB(x, ROLL_MEAN($n, x)), ROLL_STD($n, x))", "out_unit": "RATIO"}
+{"formulas": ["NEG(RATIO(SUB(close, ROLL_MEAN(20, close)), ROLL_STD(20, close)))"]}
 ```
 
 **R35　A self-built 9-day KD %K; lower ranks higher**
 
 ```json
-{"formulas": ["NEG(user.local.KD_K(9, 27, high, low, close))"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.KD_K", "version": 1, "description": "KD 的 K：RSV = (c − n 日最低) / (n 日最高 − n 日最低)，K = RSV 的 1/3 平滑；0～1（×100 = 常見刻度）；D = SMOOTH(k, 0.333333:RATIO, K)", "inputs": [{"name": "h", "unit": "PRICE"}, {"name": "l", "unit": "PRICE"}, {"name": "c", "unit": "PRICE"}], "params": [{"name": "n", "default": 9, "min": 2, "max": 252}, {"name": "k", "default": 27, "min": 0, "max": 756}], "body": "SMOOTH($k, 0.333333:RATIO, RATIO(SUB(c, ROLL_MIN($n, l)), SUB(ROLL_MAX($n, h), ROLL_MIN($n, l))))", "out_unit": "RATIO"}
+{"formulas": ["NEG(SMOOTH(27, 0.333333:RATIO, RATIO(SUB(close, ROLL_MIN(9, low)), SUB(ROLL_MAX(9, high), ROLL_MIN(9, low)))))"]}
 ```
 
 **R36　A self-built 14-day ATR as a share of price; lower (calmer) ranks higher**
 
 ```json
-{"formulas": ["NEG(RATIO(user.local.ATR(42, high, low, close), close))"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.ATR", "version": 1, "description": "Wilder ATR（α = 1/14）；真實區間 = max(h − l, |h − 昨收|, |l − 昨收|)；單位：價格", "inputs": [{"name": "h", "unit": "PRICE"}, {"name": "l", "unit": "PRICE"}, {"name": "c", "unit": "PRICE"}], "params": [{"name": "k", "default": 42, "min": 0, "max": 756}], "body": "SMOOTH($k, 0.071429:RATIO, MAX2(SUB(h, l), MAX2(ABS(SUB(h, LAG(1, c))), ABS(SUB(l, LAG(1, c))))))", "out_unit": "PRICE"}
+{"formulas": ["NEG(RATIO(SMOOTH(42, 0.071429:RATIO, MAX2(SUB(high, low), MAX2(ABS(SUB(high, LAG(1, close))), ABS(SUB(low, LAG(1, close)))))), close))"]}
 ```
 
 ## Heat and flows
@@ -669,202 +637,18 @@ User definition:
 {"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "add_when": "pos.ret >= 0.04", "gross_max": 1.5, "margin_rate": 0.05, "add_mode": "scale"}}
 ```
 
-**B39　Each rebalance buys new names up to 30% of the number of names held**
+**B39　Hold 10 names, buy at most 3 new names at each rebalance**
 
 ```json
-{"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21}, "config": {"max_turnover_bp": 3000}}
+{"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "max_new": 3}}
 ```
 
-## Screening and built-in checks
-
-**F01　Keep only strategies with RoMaD (annual return / max drawdown) of at least 1**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "user.local.ROMAD >= 1"}
-```
-
-User definition:
-
-```json
-{"schema": "apx.metric.v1", "requires": "apx-std>=1.1", "name": "user.local.ROMAD", "version": 1, "description": "年化報酬 ÷ 最大回撤", "inputs": [], "body": "apx.ANN_RET / apx.MAX_DD", "unit": "", "direction": "max", "group": "mine"}
-```
-
-**F02　Monthly win rate of at least 60%**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.MONTH_WIN >= 0.6"}
-```
-
-**F03　Longest time under water (from a peak back to that peak) at most 250 days**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "user.local.UNDERWATER <= 250"}
-```
-
-User definition:
-
-```json
-{"schema": "apx.metric.v1", "requires": "apx-std>=1.1", "name": "user.local.UNDERWATER", "version": 1, "description": "最長水下天數", "inputs": [], "body": "streak(drawdown_nav(r) > 0)", "unit": "days", "direction": "min", "group": "mine"}
-```
-
-**F04　Beat the equal-weight market every single year**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "min(by_sum(year, r - m)) > 0"}
-```
-
-**F05　Sharpe above 0.5 in both bull and bear markets**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.SHARPE_BULL > 0.5 && apx.SHARPE_BEAR > 0.5"}
-```
-
-**F06　Net return still positive with trading costs doubled**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["cost_retest"], "check_params": {"COST_RETEST.mult": 2}}
-```
-
-**F07　IC with the same sign in both halves of the period**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.HALVES"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.HALVES", "version": 1, "description": "前後兩半 IC 同號", "windows": {"kind": "split", "n": 2}, "runs": [{"id": "seg", "interval": "window.seg"}], "outputs": {"seg_ic": "seg.ic_days > 0 ? seg.ic_x1e4 : 0", "lo": "AMIN(seg_ic)", "hi": "AMAX(seg_ic)"}, "pass": "lo > 0 || hi < 0"}
-```
-
-**F08　Worst year no lower than -20%**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.RET_Y_MIN > -0.2"}
-```
-
-**F09　Keep at least half the return after the peer-swap check**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["peer_swap"], "check_params": {"PEER_SWAP.keep_bp": 5000}}
-```
-
-**F10　Four segments, IC positive in at least three**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["segments"], "check_params": {"SEGMENTS.n": 4, "SEGMENTS.min_pos_bp": 7500}}
-```
-
-**F11　Last three years (from 2023) at least 10% a year**
-
-```json
-{"formulas": ["RET(60, close)"], "backtest_from": "2023-01-01", "screen_gate": "apx.ANN_RET >= 0.1"}
-```
-
-**F12　Beat the market index (the weighted total-return index) in at least 70% of the years**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.YEARS_BEAT_B >= 0.7"}
-```
-
-**F13　Annualized excess return over the market index of at least 5%**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.EXCESS_B_ANN >= 0.05"}
-```
-
-**F14　No one-year holding period may lose more than 15%**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.ROLL_RET_MIN > -0.15"}
-```
-
-**F15　Sharpe above 1 and at least 26% of the return kept after same-group stock swaps (one threshold)**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["peer_swap"], "screen_gate": "apx.SHARPE > 1 && check.PEER_SWAP.keep_ret_bp >= 2600"}
-```
-
-**F16　Even the worst rolling half-year average daily return must be above 0**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "MIN(ROLL_MEAN(126, r)) > 0"}
-```
+## Ordering by results
 
 **F17　Pick among several portfolio settings by Calmar**
 
 ```json
 {"formulas": ["RET(60, close)"], "portfolio": {"grid_by": "apx.CALMAR"}}
-```
-
-## Admission after checks
-
-**P01　Keep a strategy only if the peer swap keeps at least 60% of the net return**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["peer_swap"], "screen_admit": "check.PEER_SWAP.keep_ret_bp >= 6000"}
-```
-
-## Checks you build yourself
-
-**C01　IC must also be positive over the last year (last 252 trading days)**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.LAST_YEAR"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.LAST_YEAR", "version": 1, "description": "最後 252 個交易日 IC 為正", "runs": [{"id": "late", "interval": {"begin": "env.n_days - 252", "end": "env.n_days"}}], "outputs": {"late_ic": "late.ic_days > 0 ? late.ic_x1e4 : 0"}, "pass": "late_ic > 0"}
-```
-
-**C02　Must make money with both weekly and monthly rebalancing**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.BOTH_FREQ"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.BOTH_FREQ", "version": 1, "description": "每 5 日與每 21 日換股的淨報酬都 > 0", "runs": [{"id": "rb", "vary": {"rebalance_days": [5, 21]}}], "outputs": {"worst": "AMIN(rb.net_ret_1e6)"}, "pass": "worst > 0"}
-```
-
-**C03　Still profitable on a random half of the stocks with costs tripled**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.HALF_X3"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.HALF_X3", "version": 1, "description": "隨機一半股票、單邊成本 ×3 的淨報酬 > 0", "runs": [{"id": "h", "universe": "universe.random_half", "cost_bp": "prog.cost_bp * 3"}], "outputs": {"r": "h.net_ret_1e6"}, "pass": "r > 0"}
-```
-
-**C04　Profitable with only 10 holdings, max drawdown at most 40%**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.TEN"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.TEN", "version": 1, "description": "只持有 10 檔的淨報酬 > 0、最大回撤 ≤ $max_dd_bp", "params": [{"name": "max_dd_bp", "default": 4000, "min": 0, "max": 10000}], "runs": [{"id": "n10", "max_positions": "10"}], "outputs": {"r": "n10.net_ret_1e6", "dd_bp": "n10.max_dd_1e6 / 100"}, "pass": "r > 0 && dd_bp <= $max_dd_bp"}
-```
-
-**C05　Pick the long threshold in-sample and confirm out-of-sample; both windows must make money**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.WF2"]}
-```
-
-User definition:
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.WF2", "version": 1, "description": "滾動兩段：IS 挑 p_long、OOS 淨報酬都 > 0", "windows": {"kind": "rolling", "is_days": 504, "oos_days": 252, "max": 2}, "runs": [{"id": "is", "interval": "window.is", "vary": {"p_long": [170, 180, 190]}}, {"id": "oos", "interval": "window.oos", "p_long": "WINNER(is, net_ret_1e6, p_long)"}], "outputs": {"oos_ret": "oos.net_ret_1e6", "ok": "ALL(oos_ret > 0)"}, "pass": "n_windows >= 2 && ok == 1"}
 ```
 
 ## Odd strategies

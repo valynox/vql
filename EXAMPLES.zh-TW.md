@@ -1,15 +1,13 @@
 # VQL 範例庫：白話 → 寫法
 
-每一題是一組完整的回測引數。機器讀的同一份在 `examples.json`。示範條件、回測規則、篩選或檢驗的題目，分數用 `RET(60, close)` 代替。每題只寫客戶原話講到的條件，沒講的不加。
+每一題是一組完整的回測引數。機器讀的同一份在 `examples.json`。示範條件或回測規則的題目，分數用 `RET(60, close)` 代替。每題只寫客戶原話講到的條件，沒講的不加。
 
-VQL 做四件事，範例照這四件找：
+範例照要做的事找：
 
 | 事 | 寫在哪 | 範例 |
 |---|---|---|
 | 分數公式 | `formulas`：排名用的公式，可以一次給幾條；要試的數值寫成 `$名字` | S、R、H |
-| 回測策略 | 分數公式、`universe`、`portfolio`（換股、權重、出場、資金） | U、R、H、B、W |
-| 篩選策略 | `screen_gate`、`screen_pick`、`screen_admit`、自訂指標 `apx.metric.v1` | F01～F05、F08、F11、P |
-| 檢驗策略 | `checks`、`check_params`、自己組的 `apx.check.v1` | F06、F07、F09、F10、C |
+| 回測策略 | 分數公式、`universe`、`portfolio`（換股、權重、出場、資金） | U、R、H、B、F、W |
 
 ## 幾個想法一起回測
 
@@ -42,7 +40,7 @@ VQL 做四件事，範例照這四件找：
 **U07　排除金融與營建，只要普通股**
 
 ```json
-{"formulas": ["RET(60, close)"], "universe": "!(industry in {17, 14})", "common_only": true}
+{"formulas": ["RET(60, close)"], "universe": "!(industry in {17, 14})"}
 ```
 
 **U08　只在我給的 10 檔自選股裡面挑**
@@ -242,13 +240,7 @@ VQL 做四件事，範例照這四件找：
 **R17　自己組 14 日 RSI，越低越前**
 
 ```json
-{"formulas": ["NEG(user.local.RSI(42, close))"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.RSI", "version": 1, "description": "Wilder RSI（α = 1/14）", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "k", "default": 42, "min": 0, "max": 756}], "body": "RATIO(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), ADD(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), SMOOTH($k, 0.071429:RATIO, MAX2(NEG(DIFF(1, x)), 0:PRICE))))", "out_unit": "RATIO"}
+{"formulas": ["NEG(RATIO(SMOOTH(42, 0.071429:RATIO, MAX2(DIFF(1, close), 0:PRICE)), ADD(SMOOTH(42, 0.071429:RATIO, MAX2(DIFF(1, close), 0:PRICE)), SMOOTH(42, 0.071429:RATIO, MAX2(NEG(DIFF(1, close)), 0:PRICE)))))"]}
 ```
 
 **R18　外資連續買超的天數，越多越前**
@@ -269,10 +261,10 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["CS_REL_PARENT(1, FN_EP(eps, close))"]}
 ```
 
-**R22　股價對 5 年均線的偏離，看它一年來的變化**
+**R22　股價對 4 年均線的偏離，看它一年來的變化**
 
 ```json
-{"formulas": ["DIFF(250, RATIO(close, ROLL_MEAN(1260, close)))"], "config": {"lookback_div": 2}}
+{"formulas": ["DIFF(250, RATIO(close, ROLL_MEAN(1000, close)))"]}
 ```
 
 **R24　強勢產業的股票優先，同一個產業裡市值大的先選（分數一樣時的第二排序）**
@@ -332,49 +324,25 @@ VQL 做四件事，範例照這四件找：
 **R33　自己組 MACD 柱（12、26、9），柱子佔股價越大越前**
 
 ```json
-{"formulas": ["RATIO(user.local.MACD_HIST(78, close), close)"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.MACD_HIST", "version": 1, "description": "MACD 柱 = DIF − DIF 的 EMA9；DIF = EMA12 − EMA26（α = 2/13、2/27、0.2）；單位：價格", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "k", "default": 78, "min": 0, "max": 756}], "body": "SUB(SUB(SMOOTH(0, 0.153846:RATIO, x), SMOOTH(0, 0.074074:RATIO, x)), SMOOTH($k, 0.2:RATIO, SUB(SMOOTH(0, 0.153846:RATIO, x), SMOOTH(0, 0.074074:RATIO, x))))", "out_unit": "PRICE"}
+{"formulas": ["RATIO(SUB(SUB(SMOOTH(0, 0.153846:RATIO, close), SMOOTH(0, 0.074074:RATIO, close)), SMOOTH(78, 0.2:RATIO, SUB(SMOOTH(0, 0.153846:RATIO, close), SMOOTH(0, 0.074074:RATIO, close)))), close)"]}
 ```
 
 **R34　自己組 20 日布林 Z 值（離中線幾個標準差），越低越前**
 
 ```json
-{"formulas": ["NEG(user.local.BOLL_Z(20, close))"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.BOLL_Z", "version": 1, "description": "布林 Z = (x − n 日均) / n 日標準差（母體）；±2 = 布林上下緣；單位：倍數", "inputs": [{"name": "x", "unit": "PRICE"}], "params": [{"name": "n", "default": 20, "min": 2, "max": 1260}], "body": "RATIO(SUB(x, ROLL_MEAN($n, x)), ROLL_STD($n, x))", "out_unit": "RATIO"}
+{"formulas": ["NEG(RATIO(SUB(close, ROLL_MEAN(20, close)), ROLL_STD(20, close)))"]}
 ```
 
 **R35　自己組 9 日 KD 的 K 值，越低越前**
 
 ```json
-{"formulas": ["NEG(user.local.KD_K(9, 27, high, low, close))"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.KD_K", "version": 1, "description": "KD 的 K：RSV = (c − n 日最低) / (n 日最高 − n 日最低)，K = RSV 的 1/3 平滑；0～1（×100 = 常見刻度）；D = SMOOTH(k, 0.333333:RATIO, K)", "inputs": [{"name": "h", "unit": "PRICE"}, {"name": "l", "unit": "PRICE"}, {"name": "c", "unit": "PRICE"}], "params": [{"name": "n", "default": 9, "min": 2, "max": 252}, {"name": "k", "default": 27, "min": 0, "max": 756}], "body": "SMOOTH($k, 0.333333:RATIO, RATIO(SUB(c, ROLL_MIN($n, l)), SUB(ROLL_MAX($n, h), ROLL_MIN($n, l))))", "out_unit": "RATIO"}
+{"formulas": ["NEG(SMOOTH(27, 0.333333:RATIO, RATIO(SUB(close, ROLL_MIN(9, low)), SUB(ROLL_MAX(9, high), ROLL_MIN(9, low)))))"]}
 ```
 
 **R36　自己組 14 日 ATR，佔股價比例越低（波動越小）越前**
 
 ```json
-{"formulas": ["NEG(RATIO(user.local.ATR(42, high, low, close), close))"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0", "name": "user.local.ATR", "version": 1, "description": "Wilder ATR（α = 1/14）；真實區間 = max(h − l, |h − 昨收|, |l − 昨收|)；單位：價格", "inputs": [{"name": "h", "unit": "PRICE"}, {"name": "l", "unit": "PRICE"}, {"name": "c", "unit": "PRICE"}], "params": [{"name": "k", "default": 42, "min": 0, "max": 756}], "body": "SMOOTH($k, 0.071429:RATIO, MAX2(SUB(h, l), MAX2(ABS(SUB(h, LAG(1, c))), ABS(SUB(l, LAG(1, c))))))", "out_unit": "PRICE"}
+{"formulas": ["NEG(RATIO(SMOOTH(42, 0.071429:RATIO, MAX2(SUB(high, low), MAX2(ABS(SUB(high, LAG(1, close))), ABS(SUB(low, LAG(1, close)))))), close))"]}
 ```
 
 ## 熱度與籌碼
@@ -669,202 +637,18 @@ VQL 做四件事，範例照這四件找：
 {"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "add_when": "pos.ret >= 0.04", "gross_max": 1.5, "margin_rate": 0.05, "add_mode": "scale"}}
 ```
 
-**B39　每次換股新買的檔數最多是持有檔數的三成**
+**B39　持有 10 檔，每次換股最多新買 3 檔**
 
 ```json
-{"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21}, "config": {"max_turnover_bp": 3000}}
+{"formulas": ["RET(60, close)"], "portfolio": {"max_positions": 10, "rebalance_days": 21, "max_new": 3}}
 ```
 
-## 篩選與內建檢驗
-
-**F01　ROMAD（年化報酬 ÷ 最大回撤）至少 1 才收**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "user.local.ROMAD >= 1"}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.metric.v1", "requires": "apx-std>=1.1", "name": "user.local.ROMAD", "version": 1, "description": "年化報酬 ÷ 最大回撤", "inputs": [], "body": "apx.ANN_RET / apx.MAX_DD", "unit": "", "direction": "max", "group": "mine"}
-```
-
-**F02　月勝率至少六成**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.MONTH_WIN >= 0.6"}
-```
-
-**F03　最長水下天數（從前高跌下到回到前高的最長天數）不超過 250 天**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "user.local.UNDERWATER <= 250"}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.metric.v1", "requires": "apx-std>=1.1", "name": "user.local.UNDERWATER", "version": 1, "description": "最長水下天數", "inputs": [], "body": "streak(drawdown_nav(r) > 0)", "unit": "days", "direction": "min", "group": "mine"}
-```
-
-**F04　每一年都要贏等權大盤**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "min(by_sum(year, r - m)) > 0"}
-```
-
-**F05　多頭和空頭市況下 Sharpe 都要大於 0.5**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.SHARPE_BULL > 0.5 && apx.SHARPE_BEAR > 0.5"}
-```
-
-**F06　交易成本加倍後淨報酬仍然要是正的**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["cost_retest"], "check_params": {"COST_RETEST.mult": 2}}
-```
-
-**F07　前後兩半期間的 IC 要同號**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.HALVES"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.HALVES", "version": 1, "description": "前後兩半 IC 同號", "windows": {"kind": "split", "n": 2}, "runs": [{"id": "seg", "interval": "window.seg"}], "outputs": {"seg_ic": "seg.ic_days > 0 ? seg.ic_x1e4 : 0", "lo": "AMIN(seg_ic)", "hi": "AMAX(seg_ic)"}, "pass": "lo > 0 || hi < 0"}
-```
-
-**F08　最差的一年報酬不能低於 −20%**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.RET_Y_MIN > -0.2"}
-```
-
-**F09　同類股替換後報酬至少保留五成**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["peer_swap"], "check_params": {"PEER_SWAP.keep_bp": 5000}}
-```
-
-**F10　分 4 段，至少 3 段 IC 為正**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["segments"], "check_params": {"SEGMENTS.n": 4, "SEGMENTS.min_pos_bp": 7500}}
-```
-
-**F11　近三年回測（2023 起）年化至少 10%**
-
-```json
-{"formulas": ["RET(60, close)"], "backtest_from": "2023-01-01", "screen_gate": "apx.ANN_RET >= 0.1"}
-```
-
-**F12　七成以上的年份要贏大盤指數（加權報酬指數）**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.YEARS_BEAT_B >= 0.7"}
-```
-
-**F13　對大盤指數的年化超額報酬至少 5%**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.EXCESS_B_ANN >= 0.05"}
-```
-
-**F14　任何一年的持有期都不能虧超過 15%**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "apx.ROLL_RET_MIN > -0.15"}
-```
-
-**F15　Sharpe 大於 1，而且同類股替換後報酬保留 26% 以上（一條門檻）**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["peer_swap"], "screen_gate": "apx.SHARPE > 1 && check.PEER_SWAP.keep_ret_bp >= 2600"}
-```
-
-**F16　滾動半年的平均日報酬最差也要大於 0**
-
-```json
-{"formulas": ["RET(60, close)"], "screen_gate": "MIN(ROLL_MEAN(126, r)) > 0"}
-```
+## 照成績排序
 
 **F17　幾組投組設定裡照 Calmar 挑**
 
 ```json
 {"formulas": ["RET(60, close)"], "portfolio": {"grid_by": "apx.CALMAR"}}
-```
-
-## 檢驗後入庫
-
-**P01　同類股替換後淨報酬至少保留六成才收**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["peer_swap"], "screen_admit": "check.PEER_SWAP.keep_ret_bp >= 6000"}
-```
-
-## 自己組的檢驗
-
-**C01　最近一年（最後 252 個交易日）IC 也要為正**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.LAST_YEAR"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.LAST_YEAR", "version": 1, "description": "最後 252 個交易日 IC 為正", "runs": [{"id": "late", "interval": {"begin": "env.n_days - 252", "end": "env.n_days"}}], "outputs": {"late_ic": "late.ic_days > 0 ? late.ic_x1e4 : 0"}, "pass": "late_ic > 0"}
-```
-
-**C02　每週換股和每月換股都要賺錢**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.BOTH_FREQ"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.BOTH_FREQ", "version": 1, "description": "每 5 日與每 21 日換股的淨報酬都 > 0", "runs": [{"id": "rb", "vary": {"rebalance_days": [5, 21]}}], "outputs": {"worst": "AMIN(rb.net_ret_1e6)"}, "pass": "worst > 0"}
-```
-
-**C03　只在隨機一半的股票裡選、成本又變三倍，還要賺錢**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.HALF_X3"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.HALF_X3", "version": 1, "description": "隨機一半股票、單邊成本 ×3 的淨報酬 > 0", "runs": [{"id": "h", "universe": "universe.random_half", "cost_bp": "prog.cost_bp * 3"}], "outputs": {"r": "h.net_ret_1e6"}, "pass": "r > 0"}
-```
-
-**C04　只持有 10 檔時也要賺錢，而且最大跌幅不超過 40%**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.TEN"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.TEN", "version": 1, "description": "只持有 10 檔的淨報酬 > 0、最大回撤 ≤ $max_dd_bp", "params": [{"name": "max_dd_bp", "default": 4000, "min": 0, "max": 10000}], "runs": [{"id": "n10", "max_positions": "10"}], "outputs": {"r": "n10.net_ret_1e6", "dd_bp": "n10.max_dd_1e6 / 100"}, "pass": "r > 0 && dd_bp <= $max_dd_bp"}
-```
-
-**C05　前後兩半各自用樣本內挑做多門檻、樣本外驗證，兩段都要賺**
-
-```json
-{"formulas": ["RET(60, close)"], "checks": ["user.local.WF2"]}
-```
-
-自訂定義：
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.WF2", "version": 1, "description": "滾動兩段：IS 挑 p_long、OOS 淨報酬都 > 0", "windows": {"kind": "rolling", "is_days": 504, "oos_days": 252, "max": 2}, "runs": [{"id": "is", "interval": "window.is", "vary": {"p_long": [170, 180, 190]}}, {"id": "oos", "interval": "window.oos", "p_long": "WINNER(is, net_ret_1e6, p_long)"}], "outputs": {"oos_ret": "oos.net_ret_1e6", "ok": "ALL(oos_ret > 0)"}, "pass": "n_windows >= 2 && ok == 1"}
 ```
 
 ## 奇怪的策略

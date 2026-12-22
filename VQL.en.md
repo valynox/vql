@@ -1,11 +1,11 @@
 # Valynox Quant Language (VQL)
 
-- VQL is the stock-selection language of ValTicker: one language for score formulas, stock pools, backtest rules, screening and checks. The author is usually an AI: a person speaks plain words, and the AI writes VQL through MCP.
+- VQL is the stock-selection language of ValTicker: one language for score formulas, stock pools, backtest rules and result metrics. The author is usually an AI: a person speaks plain words, and the AI writes VQL through MCP.
 - The same content exists as a Traditional Chinese edition `VQL.zh-TW.md`, a plain-text edition for AI readers `vql.txt`, and an example library from plain words to formulas `EXAMPLES.en.md` (machine-readable `examples.json`).
 - Only forms that work today are described; every example in the text passes plan (the form is checked, nothing is run).
-- In MCP: score formulas go in `formulas` of `backtest`, the stock pool in `universe`, adjustable numbers in `params` and conditions in `conditions` (all four at the top level; `params` and `conditions` never in `advanced`), exits in `exit_when` / `keep_when`, other backtest and screening arguments (`portfolio`, `screen_gate`, `checks`, `check_params`...) in `advanced`; look forms up with `backtest help="guide"`.
+- In MCP: score formulas go in `formulas` of `backtest`, the stock pool in `universe`, adjustable numbers in `params` and conditions in `conditions` (all four at the top level), exits in `exit_when` / `keep_when`, other backtest arguments in `portfolio`; look forms up with `backtest help="guide"`.
 
-Contents: 1 What VQL is | 2 Grammar | 3 Values and units | 4 All operators | 5 Reserved functions as atoms | 6 Similarity | 7 Data columns | 8 Stock pool | 9 Backtest | 10 Formulas and values to try | 11 Screening metrics and checks | 12 User functions | 13 Limits | 14 Error codes and fixes | 15 Not writable yet | 16 Appendix: complete examples
+Contents: 1 What VQL is | 2 Grammar | 3 Values and units | 4 All operators | 5 Reserved functions as atoms | 6 Similarity | 7 Data columns | 8 Stock pool | 9 Backtest | 10 Formulas and values to try | 11 Result metrics | 12 Limits | 13 Error codes and fixes | 14 Not writable yet | 15 Appendix: complete examples
 
 ---
 
@@ -17,37 +17,34 @@ Valynox Quant Language (VQL) is the strategy language of ValTicker. Its author i
 
 The design intent: **every kind of stock-selection strategy must be writable, including very odd ones.** The language therefore offers only the most basic atoms and operators; every strategy is composed from them. Three rules follow:
 
-1. Operators stay pure. There are no technical-indicator operators (RSI, MACD, Bollinger bands); build them from atoms as a user function (chapter 12 shows RSI).
-2. There is no node-count rule. A formula can be as large as you like, with one technical limit (chapter 13); every strategy carries complexity figures.
+1. Operators stay pure. There are no technical-indicator operators (RSI, MACD, Bollinger bands); build them from atoms (example R17 is RSI).
+2. There is no node-count rule. A formula can be as large as you like, with one technical limit (chapter 12); every strategy carries complexity figures.
 3. Sectors and themes are not hand-made lists. Baskets are defined by correlation (chapter 6).
 
-### 1.2 Four jobs, one language
+### 1.2 Three jobs, one language
 
 | Job | Where it is written | Value type | Output |
 |---|---|---|---|
-| Score | score formulas: `formulas=[...]` of `backtest` (chapter 10), the body of a user function | i64 fixed point (chapter 3) | one score per day per stock, higher ranks first; several may be given at once |
+| Score | score formulas: `formulas=[...]` of `backtest` (chapter 10) | i64 fixed point (chapter 3) | one score per day per stock, higher ranks first; several may be given at once |
 | Backtest | `portfolio={...}` of `backtest` (chapter 9) | i64 fixed point | how the ranking becomes holdings: rebalance timing, number of names, weights, exits |
-| Screening | threshold `screen_gate`, ordering `grid_by`, `apx.metric.v1` (chapter 11) | real (double) | whether a strategy is kept |
-| Checks | `checks`, `apx.check.v1` (chapter 11) | integer or ratio | metrics after re-running under changed conditions, and a pass condition |
+| Result metrics | ordering `grid_by` (chapter 11) | real (double) | which combination comes first when several are tried |
 
-All four share one grammar, one set of operators and one precedence table. They differ in value type and in the names available: score and backtest use panel columns and the operators of chapter 4; screening and checks use strategy-level atoms (`r`, `m`, `mean`, `sd`...). The stock pool (chapter 8) is a generation formula whose result is BOOL.
+All three share one grammar, one set of operators and one precedence table. They differ in value type and in the names available: score and backtest use panel columns and the operators of chapter 4; result metrics use strategy-level atoms (`r`, `m`, `mean`, `sd`...). The stock pool (chapter 8) is a generation formula whose result is BOOL.
 
-### 1.3 Three layers of names
+### 1.3 Two layers of names
 
 | Layer | Looks like | Defined by | Examples |
 |---|---|---|---|
 | Atom | a name without a dot | the engine; adding one means engine code | `LAG`, `WSUM`, `GT`, `LOGR`, `SCANMAX` |
 | Reserved function | a name without a dot, or the full name `apx.NAME` | official; composed of atoms | `RET` (= `apx.RET`), `ROLL_MEAN`, `CS_PCT` |
-| User function | `user.<author>.NAME` | the user | `user.local.RSI` |
 
 - The atom definitions of the reserved functions are in chapter 5: every reserved function decomposes back into atoms, and the definition is bit-identical to writing the name.
 - Data is not a computation: it is information obtained from outside (one set per market), that is, the columns of chapter 7 (the column key `LEAF` is the column itself), the level-L parent id `PARENT_ID(L)` (section 4.8), which day the row is `EPOCH_DAY()` and the panel row number `DAY_INDEX()` (section 4.11: the date is data; splitting it into year, month and day with `MONTH()` and the like is an atom), plus the 5 financial ratios of section 7.4, derived by dividing data columns (derived data, e.g. `FN_EP`).
-- A user function expanded to atoms is the same tree as writing the atoms directly, with the same results.
 - There are also official class nouns `cls.NAME()` (chapter 8), used only in conditions; they exist where the market has industry codes.
 
 ### 1.4 One language, one set of data per market
 
-Markets live now: Taiwan (`market=TW`) and the United States (`market=US`). Operators, reserved functions and user functions mean the same in every market; only the **data** differs: it is obtained from outside, one set per market. So there is one rule:
+Markets live now: Taiwan (`market=TW`) and the United States (`market=US`). Operators and reserved functions mean the same in every market; only the **data** differs: it is obtained from outside, one set per market. So there is one rule:
 
 > A formula can be used in market m if and only if every "leaf" it uses exists in m.
 
@@ -77,7 +74,7 @@ node = column[:UNIT]  |  number[:UNIT]  |  NAME(params..., inputs...)  |  $param
 | Number | decimal, may have a fraction and an `e` exponent; may carry `:UNIT` | `20`, `0.5:RATIO`, `-0.08`, `5e9`, `1.5e-3` |
 | Call | **parameters first, inputs after**; zero-input names keep the parentheses | `ROLL_MEAN(20, close)`, `MONTH()`, `PARENT_ID(1)` |
 | Two-parameter operators | the two numbers are written separately | `RET_SKIP(252, 21, close)`, `RWIN_QUANT(8, 50, revenue)` |
-| `$param` | only in the body of a user function (chapter 12) | `WSUM($m, x)` |
+| `$name` | a name defined in `params` or `conditions` (2.9) | `RET($days, close)` |
 | String | `"..."`, only inside `in {...}` or on the right of `==` / `!=` on a code column | `symbol == "2330"` |
 | White space | spaces and line breaks are free | |
 
@@ -100,7 +97,7 @@ node = column[:UNIT]  |  number[:UNIT]  |  NAME(params..., inputs...)  |  $param
 | `a <= b` | `NOT(GT(a, b))` | |
 | `a == b` | `NOT(OR(GT(a, b), LT(a, b)))` | `==` on code columns: see 2.4 |
 | `a != b` | `OR(GT(a, b), LT(a, b))` | |
-| `a && b` | `AND(a, b)` | both sides BOOL; two booleans are not multiplied: `(a > b) * (c > d)` does not compile (fix: `a && b`). A product of two booleans in a universe, portfolio formula or user function saved by an older version (which printed `&&` as `MUL`) is read back as and when the saved text is loaded |
+| `a && b` | `AND(a, b)` | both sides BOOL; two booleans are not multiplied: `(a > b) * (c > d)` does not compile (fix: `a && b`). A product of two booleans in a universe or portfolio formula saved by an older version (which printed `&&` as `MUL`) is read back as and when the saved text is loaded |
 | `a \|\| b` | `OR(a, b)` | both sides BOOL |
 | `!a` | `NOT(a)` | a is BOOL |
 | `-a` | `NEG(a)` | `-` directly before a digit is a negative constant |
@@ -156,7 +153,7 @@ Two things to note:
 | `industry in {24, 28}` | industry codes: each market's own code table (look it up with `backtest help="universe"`; the example uses Taiwan codes) |
 | `MONTH() in {3, 5, 8, 11}` | `in` also works on numeric values; the values are read in the unit of x |
 
-- Accepted in conditions (stock pool, `hold`, `rebalance_when`, `exposure`) and in score formulas and user functions.
+- Accepted in conditions (stock pool, `hold`, `rebalance_when`, `exposure`) and in score formulas.
 - In a score formula, `x in {...}` and `symbol == "2330"` are a BOOL column computed at the start of the round and appended to the panel; it is part of the result library's identity. Use it as the condition of `MASK` or `?:`, or multiply by it.
 - As a group key write the name: `GSUM(industry, x)`, the top 3 of each industry `GTOP(3, industry, x)`. `industry` is level 1: `GSUM(industry, x)` and `GSUM(1, x)` are the same tree, in conditions and in score formulas alike. `market`, `common`, `symbol` are written the same way: the sum within each exchange `GSUM(market, x)`, the top 3 of each exchange `GTOP(3, market, x)`, with the same answer in conditions and in score formulas; in a score formula it is a code column appended to the panel (one value per stock, the same every day) and part of the library identity.
 - Classifications that exist where the market's data has that column: `sector`, `subindustry`, `sectype` (security type), `hq_country` (country of incorporation). Written like `industry`: `sector == code`, `sector in {...}` (a name from the code table also works on the right), as a group key `GSUM(sector, x)`, the top 3 of each sector `GTOP(3, sector, x)`, in conditions and in score formulas alike. Which of them a market has, and their codes: `backtest help="universe"`; a market without that data answers that it has no such classification. Today neither the TW nor the US data has these four columns. `country` (= level 3): every cell is invalid today.
@@ -252,7 +249,7 @@ Names from other languages are not aliases (argument order and meaning differ be
 | `PCT_CHANGE`, `ROC` | `RET(N, x)` | |
 | `SHIFT`, `REF`, `DELAY` | `LAG(N, x)` | `SHIFT(close, 5)` -> `LAG(5, close)` |
 | `RANK`, `PCT_RANK`, `CS_RANK` | `CS_PCT(x)` | |
-| lower-case names (the screening vocabulary: `roll_mean(close, 20)`, `lag(close, 5)`, `min(a, b)`) | upper case, parameters first | `roll_mean(close, 20)` -> `ROLL_MEAN(20, close)` |
+| lower-case names (`roll_mean(close, 20)`, `lag(close, 5)`, `min(a, b)`) | upper case, parameters first | `roll_mean(close, 20)` -> `ROLL_MEAN(20, close)` |
 
 Other errors that carry a fix:
 
@@ -264,9 +261,7 @@ Other errors that carry a fix:
 | `FILL(c, 0:RATIO)` with c a condition | `FILL(c, 0:BOOL)` |
 | BOOL constant other than 0 / 1 (`2:BOOL`) | `1:BOOL` (for a count write `2:COUNT`) |
 | wrong argument count for `LE`, `AND`, `IF`, `MIN`, `MAX`, `GPCT` | the message states how many and gives the form |
-| a `user.*` function not installed yet | the hint carries the whole definition shape to install; for one-off use write the formula inline |
 | a hand-made correlation with `CORR` + `MASK(symbol == ...)` leaving an empty pool | `CORR_SEED({"2330", "2454"}, RATIO(close, LAG(1, close))) >= 0.5` (chapter 6) |
-| a check parameter out of range or a wrong key | the hint carries a `check_params={...}` to paste (value clamped to the bound, defaults, every parameter's range) |
 | a `portfolio` key named as in another system (`stop_loss`, `take_profit`, `top_n`, `rebalance`, `weight_cap`...) | the argument for that here and an example (e.g. `"exit_below": "pos.entry * 0.9"`); a typo gets the closest key |
 
 Mismatches whose pasted fix would compile but most likely mean something else (a condition compared with a number, a count added to a ratio) get no fix, only the unit mismatch.
@@ -276,12 +271,11 @@ Mismatches whose pasted fix would compile but most likely mean something else (a
 | Slot | Vocabulary | Example | Argument order |
 |---|---|---|---|
 | score formulas, conditions (stock pool, `hold`, `exposure`, `weight`, exits) | upper-case atoms and reserved functions | `ROLL_MEAN(20, close)`, `LAG(5, x)` | parameters first, inputs after |
-| screening (threshold `screen_gate`, ordering `grid_by`, metric definitions; chapter 11) | upper-case functions, the same names as score formulas | `ROLL_MEAN(63, r)`, `SKIP(252, r)`, `BY_SUM(year, r)`, `MIN(x)` (aggregate) | parameters first, input after (as in score formulas) |
-| check definitions (chapter 11) | upper-case functions, same names as score formulas | `AMIN(x)` (aggregate), `MIN2(a, b)` (two numbers), `COUNT`, `SUM`, `ALL`, `ANY`, `KEEP_BP` | — |
+| result metrics (ordering `grid_by`; chapter 11) | upper-case functions, the same names as score formulas | `ROLL_MEAN(63, r)`, `SKIP(252, r)`, `BY_SUM(year, r)`, `MIN(x)` (aggregate) | parameters first, input after (as in score formulas) |
 
-- One set of names across the three slots: `LAG(k, x)` shifts back in screening and in score formulas alike; the smaller of two numbers is `MIN2(a, b)`, the minimum of a set is `MIN(x)` (= `AMIN(x)`).
-- In the screening and check slots function names are case-insensitive and the canonical form is upper case (11.1, 11.6). Old lower-case screening forms still work: input-first `roll_mean(r, 63)` is the same tree as `ROLL_MEAN(63, r)`, and an integer constant is accepted on either side. The old screening `lag(x, k)` (drop the first k cells) is renamed `SKIP(k, x)`; old expressions are rewritten automatically and their identity follows the rewrite (the same `content_hash` as writing `SKIP`). A score-formula-only name (`WSUM`, `RET`, `CS_PCT`...) answers that the name belongs to score formulas and conditions, with this slot's form where one exists (`WSUM` -> `ROLL_SUM(n, x)`).
-- A score formula given a lower-case screening name answers with the upper-case, parameters-first form (2.7).
+- One set of names across the three slots: `LAG(k, x)` shifts back in result metrics and in score formulas alike; the smaller of two numbers is `MIN2(a, b)`, the minimum of a set is `MIN(x)` (= `AMIN(x)`).
+- In result metrics function names are case-insensitive and the canonical form is upper case (11.1). Old lower-case forms still work: input-first `roll_mean(r, 63)` is the same tree as `ROLL_MEAN(63, r)`, and an integer constant is accepted on either side. The old `lag(x, k)` (drop the first k cells) is renamed `SKIP(k, x)`; old expressions are rewritten automatically and their identity follows the rewrite (the same `content_hash` as writing `SKIP`). A score-formula-only name (`WSUM`, `RET`, `CS_PCT`...) answers that the name belongs to score formulas and conditions, with this slot's form where one exists (`WSUM` -> `ROLL_SUM(n, x)`).
+- A score formula given a lower-case name answers with the upper-case, parameters-first form (2.7).
 
 ### 2.9 Parameters and conditions: `params`, `conditions`
 
@@ -325,7 +319,7 @@ Rules:
 1. **Two blocks**: `params` and `conditions` are top-level keys of the request, next to `universe`, `formulas`, `portfolio`. Both are optional.
 2. **`params` holds numbers only**: one value (a number = an adjustable parameter), or values to try (an array, or `{"from", "to", "step"}`, 9.11). No formulas, no references to other names.
 3. **`conditions` holds true/false conditions only**: the value is a formula (a string, the same language as chapters 2-4) that evaluates to true/false (the outermost node is a comparison, and, or, not). A condition refers only to `params` (`$name`), never to another condition — combining several (and, or, at least k of them) is written in `universe`. A condition does not read position state (`pos.*`, `acct.*`, `apx.SCORE`, `apx.IN_TOP`): position state goes in the `portfolio` fields `exit_when`, `keep_when`, with the numbers still in `params`.
-4. **A computed value in between gets no name**: write it where it is used (e.g. the yield `FN_DY(250, dps, raw.close) > $min_yield` inside the condition, the earnings yield `FN_EP(eps, raw.close)` in `formulas`). A value to reuse across strategies is saved as a user function (chapter 12).
+4. **A computed value in between gets no name**: write it where it is used (e.g. the yield `FN_DY(250, dps, raw.close) > $min_yield` inside the condition, the earnings yield `FN_EP(eps, raw.close)` in `formulas`).
 5. **Names**: a lower-case letter first, then only lower-case letters, digits and underscores, at most 32 characters; the two blocks may not share a name. Use English words that say what it is (numbers often `min_...`, `max_...`, `..._days`; conditions often `..._ok`, `..._up`, `above_...`), not numbering like `c1`, `p2`. Words for the user do not go here (they go in the page labels).
 6. **Who may refer to whom**:
 
@@ -335,12 +329,11 @@ Rules:
    | `conditions` | yes | no (combine in `universe`) |
    | `universe`, `formulas`, every `portfolio` field | yes | yes |
 
-7. **Substitution happens in one place**: when the request is read, so the stock pool, score formulas, portfolio and screening all see the substituted text. A condition is substituted in parentheses: `$a || $b && $c` means what the parentheses say, not what operator precedence would make of it.
+7. **Substitution happens in one place**: when the request is read, so the stock pool, score formulas and portfolio all see the substituted text. A condition is substituted in parentheses: `$a || $b && $c` means what the parentheses say, not what operator precedence would make of it.
 8. **Identity**: Writing with `params`/`conditions` and writing the same formula directly give bit-identical results. The result-library identity follows the substituted text, and each condition is wrapped in parentheses when substituted, so a directly written formula shares the library only when its parentheses match (e.g. `(close > ROLL_MEAN(60, close)) && (…)`); without them it gets a separate library with the same numbers. The names and which block they are in are not part of the identity.
 9. **A parameter in the stock pool takes one value**: one result library is bound to one stock pool (8.1). A parameter with several values to try used in the stock pool answers `APX_UNSUPPORTED`; fix: one value at a time, one run each.
 10. **A name must be used**: an unused name answers `E_NAME_UNUSED`.
 11. **`portfolio.grid` is the old place of `params`**: still accepted and read into the same table; the same name in both answers `E_NAME_TWICE`. The base-grid names `pl`, `reb`, `n`, `wk` of 9.11a keep their meaning only in those positions.
-12. **User functions**: `params` in a definition file is that function's own parameter table (chapter 12), separate from the strategy's `params`; `$param` in a definition does not see the strategy's `params`.
 
 A request without the two blocks gets a reply with not one extra character.
 
@@ -429,7 +422,7 @@ Only what the strategy itself wrote is laid out; the default frame the system ad
 
 #### 2.9.4 Errors
 
-Top level `APX_INVALID_ARGUMENT`, with `details.code` one of the codes below; each comes with a fix (14.2), plus `at` (which block and name, or which field: `params.max_pe`, `conditions.pe_ok`, `universe`, `formulas[0]`, `portfolio.exit_when`) and `pos` (the character offset inside that formula string, from 0; omitted for errors about the whole entry).
+Top level `APX_INVALID_ARGUMENT`, with `details.code` one of the codes below; each comes with a fix (13.2), plus `at` (which block and name, or which field: `params.max_pe`, `conditions.pe_ok`, `universe`, `formulas[0]`, `portfolio.exit_when`) and `pos` (the character offset inside that formula string, from 0; omitted for errors about the whole entry).
 
 ```json
 {"code": "E_COND_VALUE", "at": "conditions.pe_ok", "pos": 17,
@@ -825,11 +818,11 @@ The date is data; splitting it is an atom: which day the row is (`EPOCH_DAY()`, 
 
 The reserved functions for calendar months and listing age (`TDAY_OF_MONTH`, `AT_MONTH_START`, `LISTED_TDAYS`, `LISTED_DAYS`) are in 5.2.
 
-Reproducible noise (for checks such as "does the pick survive noise on the score"):
+Reproducible noise:
 
 | Signature | Layer | Params | Units | Invalid and warm-up | Meaning | Example |
 |---|---|---|---|---|---|---|
-| `NOISE(k)` | A | k 0..65535 | -> RATIO -1..1 | always valid | uniform noise fixed by (the check's seed, k, the day, the stock): rerunning the same check gives the same bits, another k is another draw; outside a check the seed is 0 | `ADD(CS_PCT(RET(60, close)), MUL(0.05, NOISE(1)))` |
+| `NOISE(k)` | A | k 0..65535 | -> RATIO -1..1 | always valid | uniform noise fixed by (k, the day, the stock): a rerun gives the same bits, another k is another draw | `ADD(CS_PCT(RET(60, close)), MUL(0.05, NOISE(1)))` |
 
 ### 4.12 Sequence-pattern operators (62)
 
@@ -1054,7 +1047,7 @@ Both `NAME` and `apx.NAME` are accepted. They expand to the atoms on the right, 
 
 - "Start of month" is `MDAY() < LAG(1, MDAY())` (today's day number is smaller than the previous trading day's). It assumes adjacent trading days are less than 28 calendar days apart.
 - Return of the previous calendar month = `PREV_MONTH_RET(close)`; listed for 2 years = `LISTED_TDAYS() >= 500`; the highest price since listing = the `LISTED_DAYS` example.
-- `MKT_MEAN`, `EW_INDEX`, `MKT_SHARE`, `MKT_COUNT`, `BASKET_MEAN`, `MONTH_START`, `QUARTER_START`, `YEAR_START` and `EVERY` give the same value for every stock, so they can go straight into `exposure` and `rebalance_when` (chapter 9). `EVERY(n, k)` counts from the panel's first day and ignores warm-up; `apx.EVERY(n)` (one argument) = every n days after warm-up = `rebalance_days=n` (the same in a backtest's `rebalance_when` and a check's `REBALANCE_WHEN`).
+- `MKT_MEAN`, `EW_INDEX`, `MKT_SHARE`, `MKT_COUNT`, `BASKET_MEAN`, `MONTH_START`, `QUARTER_START`, `YEAR_START` and `EVERY` give the same value for every stock, so they can go straight into `exposure` and `rebalance_when` (chapter 9). `EVERY(n, k)` counts from the panel's first day and ignores warm-up; `apx.EVERY(n)` (one argument) = every n days after warm-up = `rebalance_days=n`.
 - Inputs marked X in one function are the same kind of quantity: a constant without a unit takes the unit of the one that has it (in `CLIP(close, 10, 100)`, 10 and 100 are PRICE; the same rule as for atoms, section 2.3). The first argument of `GMEAN` and `GDEMEAN` works as in `GSUM`: an integer without a unit = level (0 whole market, 1..4), anything else = group key. An input can be declared "X, COUNT turned into RATIO" (the x of `GMEAN` today): a COUNT input is replaced by `RATIO(x, 1:COUNT)` before expansion, and that expansion is printed as written.
 - `EW_INDEX` measured on a synthetic panel (300 days, 13 months): maximum relative error against a double-precision reference (monthly equal weight, held within the month) 2.3e-5.
 - `SQRT` on integer units is also a text-level expansion: for QTY / COUNT / DAYS, `SQRT(n)` = `SQRT(RATIO(n, 1:same unit))`; for AMOUNT, `SQRT(a)` = `MUL(1000, SQRT(RATIO(a, 1000000:AMOUNT)))` (three decimals).
@@ -1191,7 +1184,6 @@ Meaning: the stocks that share a group with any seed (the seeds included). `GSUM
 - `!(...)` also drops stocks that have no group; to keep them write `!FILL(..., 0:BOOL)`.
 - Groups are rebuilt every `every` trading days, so the basket's members change between periods. The plan returns the number of matching stocks per period (mean, minimum, maximum), the change rate between adjacent periods, and the latest period's members.
 - A `CORR_GROUP` inside a condition is not part of the library's list and does not split libraries.
-- To reuse it, make it a user function (`out_unit` BOOL, no `inputs`, body = that condition) and write `user.<you>.NAME()` in conditions. Such a function works only in conditions.
 
 ### 6.3 `CORR_SEED`: each stock's correlation with the seeds
 
@@ -1225,10 +1217,6 @@ CORR_SEED_MAX, CORR_SEED_MEAN, CORR_SEED_MIN: the same parameters
 | only stocks correlated enough (stock pool or `hold`) | `CORR_SEED({"2330"}, RATIO(close, LAG(1, close))) >= 0.5` |
 | the same, without the seed itself | `CORR_SEED({"2330"}, RATIO(close, LAG(1, close))) >= 0.5 && symbol != "2330"` |
 | the higher the correlation, the larger the position (`weight`; values <= 0 are not bought) | `CORR_SEED({"2330"}, RATIO(close, LAG(1, close)))` |
-
-### 6.4 Peers used by checks
-
-The peer-swap check (`apx.PEER_SWAP`, chapter 11) has its own pairing: every selected stock is replaced by the one closest to it and the strategy is recomputed. The input of that yardstick can likewise be any series.
 
 ---
 
@@ -1360,7 +1348,7 @@ Rules:
 - The plan returns `effective.universe_stats`: mean stocks per day, stocks on the last day, sample codes. To preview only: `backtest help="universe: ..."`.
 - Naming conditions, numbers as adjustable parameters: conditions go in `conditions` and adjustable numbers in `params`, and the stock pool uses `$name` (2.9). A parameter in the stock pool takes one value at a time. With `conditions`, `universe_stats` also returns `zero_days` and `by_name` per condition (stocks per day for each, and for the whole pool with it taken as true); when the pool is too strict it shows which condition to relax.
 
-### 8.1a Common screening recipes
+### 8.1a Common stock-pool recipes
 
 The conditions users ask for most, one line each, written to the definition; change the numbers to what the user said. A condition goes in `universe` (several joined with `&&`) or in `conditions` under a name used as `$name`, with adjustable numbers in `params` (2.9). Financial statements and monthly revenue change value once a quarter or a month, so "last quarter" and "the same month last year" are always counted in periods (`RWIN_...`, section 4.6), never in days like `LAG(63, ...)`: 63 trading days is not the last quarter, reports come out unevenly, and before the annual report (March) and the first-quarter report (June) today and 63 days ago still hold the same quarter, so "rising" fails for the whole market. This section is also in the AI writing guide (`backtest help="guide"`).
 
@@ -1381,7 +1369,7 @@ The conditions users ask for most, one line each, written to the definition; cha
 
 Without `universe` the pool is every common stock of the market; for US stocks `apx.MIN_PRICE(5)` (the day's unadjusted close at USD 5 or more) and `apx.MIN_TURNOVER(1000000)` (USD 1 million or more traded a day on average over the last 20 trading days) are added, so the US default also leaves out stocks listed under 20 trading days.
 
-- `common_only` (default true): stocks that are certainly not common stocks (preferred shares, ETFs, beneficiary certificates, warrants, depositary receipts, US blank-check companies (SPACs) that are still unmerged or were delisted unmerged; for a company that has completed its merger, the pre-merger SPAC period still counts as common for now) are removed first, then `universe` applies. To include ETFs and the like: `common_only=false`.
+- Stocks that are certainly not common stocks (preferred shares, ETFs, beneficiary certificates, warrants, depositary receipts, US blank-check companies (SPACs) that are still unmerged or were delisted unmerged; for a company that has completed its merger, the pre-merger SPAC period still counts as common for now) are removed first, then `universe` applies.
 - The code column `common`: 1 = common stock, 0 = not, invalid = cannot tell.
 - The US default adds `apx.MIN_PRICE(5)` and `apx.MIN_TURNOVER(1000000)`: the system puts them after the common-stock frame and the plan prints them in `effective.universe` (`!FILL(common == 0, 0:BOOL) && apx.MIN_PRICE(5) && apx.MIN_TURNOVER(1000000) && (the user's condition)`). Each one goes by its own name: if the user wrote `MIN_PRICE` (`apx.MIN_PRICE(1)`, or `apx.MIN_PRICE(0)` for no floor) the price item is not added, if they wrote `MIN_TURNOVER` (`apx.MIN_TURNOVER(5000000)`, or `apx.MIN_TURNOVER(0)` for no floor) the traded-value item is not added, and the other one still is; a pool that only names stocks (`symbol == ...`, `symbol in {...}` joined by `||`) gets neither. Price and traded value use data up to each rebalance day's close, never later; the data stay, the stocks are just not picked. Taiwan and other markets add nothing.
 - Apart from that, conditions the user did not state are not added. Taiwan has no default liquidity threshold or listing-age rule.
@@ -1499,7 +1487,7 @@ A score formula only produces each day's ranking. **How the ranking becomes hold
 | `lock` | `limit` / `none` | omitted: simulated when the panel has the exchange limit prices (the US has no price limits; plan says `no_limits`) | rule exits on locked limit days: `limit` moves a blocked sale to the next trading day, `none` does not simulate locks (9.6a) | `{"exit_below":"pos.entry * 0.92","lock":"none"}` |
 | `grid` | an object: name -> values to try | not used | numbers to try: written `$name` in the formulas, each name's values given here; this is the old place of the top-level `params`, write new ones in `params` (2.9, 9.11); also sets the base grid: `pl` (long threshold), `reb` (rebalance days), `n` (positions), `wk` (weight key) (9.11a) | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]}}`, `{"grid":{"reb":[5,10,21]}}` |
 | long threshold `apx.IN_TOP(p)` | in `hold`; p is an integer 0..200 or a `$name` | not written: tries 160 / 170 / 180 / 190; written: used as written, nothing added | buy only stocks whose score ranks at or above percentile p/200 (180 = top 10%, 190 = top 5%); the top-ranked stock in the pool always passes, so a one-stock pool holds that stock; `apx.IN_TOP(0)` = no threshold; = `GE(q, p / 200)`, q = `FILL(CS_PCT(apx.SCORE()), MASK(EQ(GCOUNT(0, apx.SCORE()), 1:COUNT), 1:RATIO))` | `{"hold":"apx.IN_TOP(190)"}`, `{"hold":"apx.IN_TOP($pl)","grid":{"pl":[150,170,190]}}` |
-| `grid_by` | a screening expression (the ordering, 11.3) | with `grid`: `apx.SHARPE`; without: combined score | orders a formula's combinations (larger first); without `grid` it orders the portfolio settings | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]},"grid_by":"apx.CALMAR"}` |
+| `grid_by` | a result-metric expression (the ordering, 11.3) | with `grid`: `apx.SHARPE`; without: combined score | orders a formula's combinations (larger first); without `grid` it orders the portfolio settings | `{"exit_when":"pos.drawdown >= $dd","grid":{"dd":[0.06,0.1,0.14]},"grid_by":"apx.CALMAR"}` |
 | `initial_capital` | 1..1e12 (local currency: TWD in Taiwan, USD in the US; same for `min_fee`, `contribution`) | 1,000,000 | starting capital; given = a share-level account is computed | `{"initial_capital":4000000}` |
 | `lot` | `odd` / `board` | `odd` | odd lots (1 share) / board lots only (1,000 shares in Taiwan) | `{"lot":"board"}` |
 | `min_fee` | 0..10,000 (local currency) | 20 | minimum commission per order (Taiwan brokers' 20; US zero-commission brokers: write 0) | `{"min_fee":20}` |
@@ -1724,11 +1712,11 @@ When the user says only "stop at 8%, take profit at 20%", write the touch form; 
 | Buy cost | Taiwan: commission 0.1425%; US: 0 (zero commission) | |
 | Sell cost | Taiwan: commission 0.1425% + transaction tax 0.3%; US: SEC fee (on the amount) | the Taiwan tax on ETFs is 0.1% |
 | Minimum commission | 20 per order (`min_fee`, local currency) | counted only in the share-level account |
-| Turnover cap | none | the fourth argument of `apx.PICK` (9.12; `0.3` = new names at most 30% of the names held), or `max_turnover_bp` in `config` (`3000` = the same thing) |
+| Turnover cap | none | the fourth argument of `apx.PICK` (9.12; `0.3` = new names at most 30% of the names held) |
 
 - Costs and trading rules follow the cost table of each stock's own market automatically (`market/costs/tw.json`, `us.json`); formulas do not write them.
 - A held stock with no price on a day (halt, delisting): that day's return counts as 0 and the stock stays held; it leaves at the next rebalance (with `hold_days`, when its slice expires) at the last price.
-- They can be overridden through `config` of `backtest`: `fee_bp_x100` (in 0.01 basis points, default 1425), `tax_sell_bp_x100` (default 3000), `tax_sell_etf_bp_x100` (default 1000); `cost_bp` >= 0 = the legacy model, N basis points per side and no separate tax.
+- Top-level arguments of `backtest` change them: `fee_discount_pct` (Taiwan commission as a percent of the full price), `sell_tax_pct` (tax on sells, in percent), `slippage_pct` (slippage on each buy and each sell, in percent).
 - Buy and hold within a holding period: between rebalances each stock is bought and held and its weight drifts with its price; weights return to target only on rebalance days and days a size change fills. Exposure changes, rule exits and touch exits leave the other holdings' weights alone (an exited stock's value stays as cash). Same definition as the per-share account.
 - Strategy equity is the sum of daily returns (each day's return as above); the annual return and maximum drawdown in reports use compounding (chapter 11).
 - A rebalance whose decision day is the last day of the panel is not done (the next day has not arrived).
@@ -1758,16 +1746,15 @@ Commission per order = max(`min_fee`, floor(traded amount x commission rate)) (T
 
 ### 9.10 Backtest period
 
-Top-level arguments of `backtest`:
+`period` at the top level of `backtest`; omitted = from the first day of the data to the latest close.
 
-| Argument | Value | Meaning |
-|---|---|---|
-| `backtest_from` | `YYYY-MM-DD`, `YYYY-MM` (first day of that month), `YYYY` (1 January) | start; omitted = the panel's first day |
-| `backtest_to` | the same (`YYYY-MM` = month end, `YYYY` = 31 December) | end; omitted = the latest close |
-| `backtest_years` | 1..100 | instead of `backtest_from`: the last N years up to the end |
+| Plain words | Form |
+|---|---|
+| 2015 to 2024 | `period="2015-2024"` |
+| since 2015 | `period="since 2015"` |
+| the last ten years | `period="last 10y"` |
 
-- Data before the start only warms up; screening, IC, checks and the report count from the start.
-- One result library is bound to one period.
+- Data before the start only warms up; results count from the start.
 
 ### 9.11 Trying several thresholds: `$name` + `params`
 
@@ -1786,7 +1773,7 @@ How to name, where `$name` may go, parameters with one or several values: see 2.
 - Limit: base-grid settings x threshold sets <= 32,767 (cells of the trial ledger); beyond that an error, use fewer values or split the backtest.
 - A value may also be how many days the condition looks back, for instance `{"params":{"n":[20,60]},"portfolio":{"exit_when":"close < ROLL_MEAN($n, close)"}}`: every set starts on the start day of the set with the longest warm-up.
 - Every set runs. Per formula and portfolio setting the sets are compared by `grid_by` (default `apx.SHARPE`) and one is kept; the set it used is in `program.exit_when` of the report, and the numbers of every set are in `exit_grid` of the job summary.
-- Every set is one trial in the multiple-testing count (10.3).
+- Every set is one trial in the multiple-testing count (10.2).
 
 ### 9.11a The base grid: `pl`, `reb`, `n`, `wk`
 
@@ -1807,7 +1794,7 @@ In a backtest every tree tries a "base grid": long threshold x rebalance days x 
 - `apx.RANK_KEY(p)` (rank weight key, = `FLOOR(q * 200) - p + 1`, q as in `apx.IN_TOP`) uses the same p as `apx.IN_TOP(p)`; no argument = follow the long threshold.
 - What you write is used as written: `apx.IN_TOP(p)` in `hold` means no default threshold is added; `grid` with only `pl` / `reb` / `n` / `wk` replaces that axis's defaults, e.g. `{"grid":{"pl":[0]}}` = no threshold.
 - `apx.IN_TOP` and `apx.RANK_KEY` read the strategy's own score and go only in `portfolio`; in a score formula use `CS_PCT(x)` for a percentile rank.
-- Every base-grid setting is one trial in the multiple-testing count (10.3); plan's `effective.portfolio` lists each axis's values (`rebalance_days`, `max_positions`, `in_top`).
+- Every base-grid setting is one trial in the multiple-testing count (10.2); plan's `effective.portfolio` lists each axis's values (`rebalance_days`, `max_positions`, `in_top`).
 
 ### 9.12 Backtest rules as formulas: `weight` + `rebalance_when`
 
@@ -1826,7 +1813,6 @@ Every argument above is shorthand for two formulas. You can write the formulas d
 | `max_weight=15` | `apx.CAP(0.15, apx.SHARE(...))` |
 | `keep_when="pos.rank <= 30"` | `apx.PICK(10, FILL(pos.rank <= 30, false))` |
 | `max_new=3` | `apx.PICK(10, false, 3)` |
-| `config.max_turnover_bp=3000` (turnover cap) | `apx.PICK(10, false, 0, 0.3)` (fourth argument: new names per rebalance <= floor(0.3 x the names held now); third argument `0` = no limit on new names) |
 | `exposure="..."` | times `(...)` (the market-wide formula in parentheses) |
 | `gross_max=0.8`, `cash_min=0.1` | times `0.8`, times `(1 - 0.1)` |
 | `gross_max=1.5` (margin) | times `MIN2(1, 1.5 / acct.gross_req)` (`acct.gross_req` = the sum of target weights at a rebalance; `margin_rate` still given); with an add term, wrap the add in `MIN2(..., acct.room)` = adds beyond the cap use only the room left (`add_mode="cash"`, the default) |
@@ -1850,7 +1836,7 @@ Example: sell half at +20%, the rest on a 10% fall from the high, monthly rebala
 ```
 
 - **Stocks not held**: `pos.held` = 0 and every other `pos.*` has no value (nor does `pos.exit_days` for a stock never exited). Wrap every factor that reads `pos.*` in `FILL`, or no new stock is ever bought: plan answers `E_NEVER_ENTER` with `fix` = the whole formula corrected, to paste as is. The three common ones: `(pos.ret > 0 ? 2 : 1)` -> `FILL((pos.ret > 0 ? 2 : 1), 1)`; `!(pos.held && pos.ret <= -0.08)` -> `!(pos.held && FILL(pos.ret <= -0.08, false))`; `!(pos.exit_days <= 20)` -> `!FILL(pos.exit_days <= 20, false)`.
-- The same thing written twice (e.g. `max_positions` and `apx.PICK`, `rebalance_days` and `apx.EVERY`) -> `APX_CONFLICT`; keep one. With a `weight` formula, `max_positions`, `weighting`, `max_weight`, `exposure`, `gross_max`, `cash_min`, `keep_when`, `exit_when`, `exit_below`, `exit_above`, `max_new`, the sizing arguments, `add_mode` and `hold_days` go inside the formula; the turnover cap is the fourth argument of `apx.PICK`, so drop `config.max_turnover_bp`.
+- The same thing written twice (e.g. `max_positions` and `apx.PICK`, `rebalance_days` and `apx.EVERY`) -> `APX_CONFLICT`; keep one. With a `weight` formula, `max_positions`, `weighting`, `max_weight`, `exposure`, `gross_max`, `cash_min`, `keep_when`, `exit_when`, `exit_below`, `exit_above`, `max_new`, the sizing arguments, `add_mode` and `hold_days` go inside the formula; the turnover cap is the fourth argument of `apx.PICK`.
 - `acct.room`: the remaining gross room this name gets for today's add (in multiples, the unit of `pos.size`) = the gross cap minus the gross before today's adds, split over today's adds in proportion to what each asks for, divided by this name's target weight; it uses only data up to today's close.
 - Environment facts stay arguments: `initial_capital`, `contribution`, `contribution_every`, `lot`, `min_fee`, `lock`, `cash_rate`, `margin_rate`, `grid`, `grid_by`.
 - This edition accepts the shapes in the table; other forms (e.g. a weight reading `GSUM(...pos.*...)`, two multipliers reading `pos.*`) answer `APX_UNSUPPORTED`, naming the missing piece.
@@ -1867,18 +1853,9 @@ Example: sell half at +20%, the rest on a 10% fall from the high, monthly rebala
 - **Trying several columns in a formula** : a `$name`'s value is the text written at that spot, so a value can be a column name. Example "60-day return on the close and on the VWAP": `formulas=["CS_PCT(RET(60, $x))"]`, `portfolio={"grid":{"x":["close","px.vwap"]}}` -> two trees, the same trees as writing `CS_PCT(RET(60, close))` and `CS_PCT(RET(60, px.vwap))` directly. The author picks the columns; they need not be of one kind, and one name may list numbers and column names together. Each combination is compiled on its own by the usual rules: one that does not compile returns the usual error (no such column, units that do not fit, ...) plus which formula (`from`) and which values (`grid`). A `$name` stands for one value, never an operator name (`$f(60, close)` -> `E_GRID`, fix = the formulas written out). A `$name` in portfolio rules (`hold`, `exit_when`, ...) takes numbers only for now; a column name there -> `E_GRID`.
 - The same tree (equal after expansion) counts once.
 
-Every tree additionally tries a set of portfolio settings (a base grid of 16: rebalance every 5 / 21 days, at most 5 / 10 positions), and `screen_pick` keeps one. When `rebalance_days` or `max_positions` is given, that axis is fixed to the given value.
+Every tree additionally tries a set of portfolio settings (a base grid of 16: rebalance every 5 / 21 days, at most 5 / 10 positions), and one is kept. When `rebalance_days` or `max_positions` is given, that axis is fixed to the given value.
 
-### 10.2 Admission thresholds
-
-Thresholds are arguments of the backtest, not properties of a formula:
-
-| Thresholds | How they apply |
-|---|---|
-| not stated | none applied: every strategy is computed and recorded; nothing is filtered on the user's behalf (only a strategy that holds nothing on every day of the backtest is not admitted) |
-| thresholds stated explicitly (`screen`, `screen_pick`, `screen_gate`, `screen_admit`, `config`) | applied |
-
-### 10.3 The number of trials for multiple testing
+### 10.2 The number of trials for multiple testing
 
 Every (tree x portfolio setting) tried is one record in the trial ledger of the result library, accumulated across rounds and runs = "how many times we tried", N.
 
@@ -1890,13 +1867,13 @@ Every (tree x portfolio setting) tried is one record in the trial ledger of the 
 | IC p_adj | the one-sided p-value of the IC with a Šidák adjustment for N_eff |
 | PBO | the probability of backtest overfitting, computed with CSCV at the end of a round |
 
-By default these are recorded and written into the report as reference and do not block admission. To make it a hard gate, put `DSR` into `checks` (chapter 11).
+These are recorded and written into the report as reference.
 
 ---
 
-## 11. Screening metrics and checks
+## 11. Result metrics
 
-### 11.1 The screening language
+### 11.1 The language of metrics
 
 The same operators and precedence (plus `%`); values are real numbers (double). Names are **strategy-level atoms**: the numbers and daily series left after one strategy (a tree with one portfolio setting) has run.
 
@@ -1929,7 +1906,6 @@ The same operators and precedence (plus `%`); values are real numbers (double). 
 | Exposure | `size_rho` (rank correlation between ranking and market cap), `ind_hhi`, `ind_top`, `n_ind`, `adv_med`, `adv_min` |
 | Risk (needs a risk model) | `alpha_share_bp` (share of return variance from stock-picking alpha, can be negative), `breadth_eff_x100` (annual effective breadth × 100) |
 | Multiple testing (needs `multitest`) | `mt_dsr` (Deflated Sharpe, 0..1), `mt_ic_padj` (Šidák-adjusted IC p-value, 0..1) |
-| Round | `round_pbo` (this round's PBO, 0..1; `screen_gate` only) |
 
 The tail of a name states the scale: `_bp` = ten-thousandths, `_1e6` = millionths, `_x100`, `_x1e4`.
 
@@ -1950,7 +1926,7 @@ The tail of a name states the scale: `_bp` = ten-thousandths, `_1e6` = millionth
 
 ### 11.2 The `apx.*` metric dictionary
 
-Official definitions written with the atoms above. User metrics are written the same way (11.4).
+Official definitions written with the atoms above.
 
 | Name | Definition | Meaning |
 |---|---|---|
@@ -2042,317 +2018,17 @@ Official definitions written with the atoms above. User metrics are written the 
 
 `m` (the pool's equal-weight benchmark) and `b` (the market index) are two different yardsticks: `apx.IR`, `apx.BETA`, `apx.EXCESS_ANN` use `m`; the `*_B` metrics use `b`. Whether a strategy beats any yardstick is the same rule: `apx.ANN_RET - apx.ANN_OF(yardstick) > 0` (`apx.BEAT_B_ANN` is the one for `b`).
 
-### 11.3 One threshold, one ordering
+### 11.3 Ordering: `grid_by`
 
-Screening has two expressions: the **threshold** (`screen_gate`, kept when true) and the **ordering** (`portfolio.grid_by`, larger first).
-
-**Threshold `screen_gate`**: every candidate must pass. It can use atoms, `apx.*`, `user.*` and check outputs `check.<NAME>.<output>`. When it is evaluated follows from what it refers to: it is split at top-level `&&`; the parts with `check.*` are evaluated after the checks, the rest before the checks (a candidate failing them is not checked). With a top-level `||` and `check.*`, the whole expression is evaluated after the checks (same result, more checks run). Using `check.*` needs that check on (`checks`).
-
-| Plain words | Written |
-|---|---|
-| at least 60% winning months | `screen_gate="apx.MONTH_WIN >= 0.6"` |
-| beats the pool's equal-weight benchmark every year | `screen_gate="MIN(BY_SUM(year, r - m)) > 0"` |
-| beats the total-return market index over the whole period | `screen_gate="apx.BEAT_B_ANN > 0"` |
-| beats the market index in at least 70% of the years | `screen_gate="apx.YEARS_BEAT_B >= 0.7"` |
-| at least 5% a year over the market index | `screen_gate="apx.EXCESS_B_ANN >= 0.05"` |
-| no one-year holding period loses more than 15% | `screen_gate="apx.ROLL_RET_MIN > -0.15"` |
-| Sharpe above 0.5 on both bull and bear days | `screen_gate="apx.SHARPE_BULL > 0.5 && apx.SHARPE_BEAR > 0.5"` |
-| the worst year not below -20% | `screen_gate="apx.RET_Y_MIN > -0.2"` |
-| at least 10% a year from 2023 | `backtest_from="2023-01-01"`, `screen_gate="apx.ANN_RET >= 0.1"` |
-| Sharpe above 1, and keeps 26% or more of the return after a peer swap | `screen_gate="apx.SHARPE > 1 && check.PEER_SWAP.keep_ret_bp >= 2600"`, `checks=["PEER_SWAP"]` |
-
-**Ordering `portfolio.grid_by`**: the combinations of one formula (portfolio settings, thresholds tried with `grid`) are ordered by it, larger first, those without a number last. Without it the combined score orders them (with `grid`, the thresholds compare `apx.SHARPE`). Example: `"grid_by":"apx.CALMAR"`.
-
-**Old forms still work**: `screen_admit` (a threshold after the checks) = appended to `screen_gate`; `screen_pick` (the first setting of a formula that passes) as before. `check.*` cannot be used in `screen_pick` or `grid_by` (`E_CHECK_STAGE`).
-
-- The shorthand `screen=[{"metric": ..., "op": ">=", "value": ...}]` is a list of lower bounds.
-- Risk and multiple-testing atoms work in `screen_gate` as usual; in `screen_pick` the parts that read them are evaluated once they are computed (a failing setting moves on to the formula's next one). `round_pbo` only goes in `screen_gate`: that part is evaluated at the end of the round, and failing it moves every formula admitted that round out of the library (e.g. `screen_gate="round_pbo <= 0.5"`).
-- The report job (`submit_report`) picks its strategies with the same two expressions: `screen_gate` = which admitted strategies get a report, `grid_by` = the ordering (larger first, those without a number last, ties in library order; default `ic_t_x100`), then the first `top` (0 = all). Values come from each strategy's screening atoms and `apx.*` in `validation.json`; `check.*` is not available. Example: `{"library":"L1","top":3,"screen_gate":"ic_t_x100 >= 300 && max_dd_1e6 <= 250000","grid_by":"apx.SHARPE"}`.
-
-### 11.4 User metrics: `apx.metric.v1`
-
-```json
-{"schema": "apx.metric.v1", "name": "user.local.ROMAD", "version": 1,
- "description": "年化報酬 ÷ 最大回撤", "inputs": [],
- "body": "apx.ANN_RET / apx.MAX_DD", "unit": "", "direction": "max", "group": "mine"}
-```
-
-| Field | Meaning |
-|---|---|
-| `name` | `user.<author>.NAME` (`apx.*` is reserved) |
-| `version` | an integer >= 1; the same name and version cannot change content, a change needs +1 |
-| `inputs` | the list of formal input names; empty = a value (`user.local.ROMAD`), non-empty = a function (`apx.SHARPE_OF(x)`) |
-| `body` | the definition; may refer to atoms and other definitions, without cycles |
-| `direction` | `max` / `min` / `none` |
-| `unit`, `group`, `description` | descriptive |
-
-Use: `screen_gate="user.local.ROMAD >= 1"`. Longest time under water: body `streak(drawdown_nav(r) > 0)`.
-
-### 11.5 Checks
-
-A check = re-running the strategy under a changed condition and seeing whether the metrics survive.
-
-**Atomic transforms** (provided by the engine, referred to by check definitions):
-
-| Transform | Meaning |
-|---|---|
-| a run's `with`: a BOOL expression (for instance `CS_PCT(fund.mktcap) >= 0.7`) | re-rank and re-run only among the stocks where it holds; several items intersect |
-| a run's `with`: `PEER_SIDE() == 0`, `PEER_SIDE() == 1` | similar stocks paired and split into two stock pools A and B |
-| a run's `with`: `RANDOM_HALF()`, `RANDOM_HALF(k)` | a stock pool of a random half of the stocks (a different k is a different half) |
-| a run's `with`: `RETURNS(expression)` | replaces the value of the return; `ret` is the original return (for instance `RETURNS(SUB(ret, MKT_MEAN(ret)))`) |
-| a run's `with`: `PEER_SWAP()` | where a stock is selected, the return of the stock closest to it is used instead |
-| a run's `with`: `SHUFFLE()`, `SHUFFLE(k, group key)` | each day's returns shuffled across stocks (with a group key: only inside the same group) |
-| a run's `with`: `SCORE(expression)` | replaces the score; `score` is the candidate's original score (for instance `SCORE(ROLL_MEAN(5, score))`); the new score is ranked inside this run's pool |
-| a run's `with`: `ENTRY_DELAY(n)`, `ENTRY_DELAY_ASOF(n)` | enter n days late (= `SCORE(LAG(n, score))`; `_ASOF` ranks with that earlier day's pool = `SCORE(LAG(n, CS_PCT(score)))`) |
-| a run's `with`: `REBALANCE_WHEN(condition)`, `PHASE(n, k)` | rebalance on the days the condition holds (same as `rebalance_when` in a backtest); `REBALANCE_WHEN(apx.EVERY(n))` = every n days after warm-up (= the old key `rebalance_days`); `PHASE(n, k)` = `REBALANCE_WHEN(EVERY(n, k))`, every n days offset by k |
-| a run's `with`: `DAYS(weight)`, `DROP_TOP_DAYS(k)`, `DROP_BOTTOM_DAYS(k)`, `ONLY_DAYS(condition)`, `BOOTSTRAP(seed, block)` | which days count: positions unchanged, each day weighted when the metrics are collected (without the best / worst days, only some days, day bootstrap) |
-| a run's `with`: `DROP_TOP_HELD(run, k)`, `DROP_BOTTOM_HELD(run, k)`, `DROP_MOST_HELD(run, k)` | re-run without the k stocks that earned the most / lost the most / were held longest in an earlier run (= the pool condition `!CS_TOPK(k, HELD_RET(run))`...); pool conditions can also use `HELD_RET(run)` and `HELD_DAYS(run)` directly |
-| a run's `with`: `RETUNE(f)`, `RETUNE_AT(i, f)` | every day count of the formula (or only the i-th) times f/100, re-run: does it hold with slightly different lookbacks; `prog.n_windows` = how many day counts there are |
-| a run's `with`: `SCORE_NOISE(k, amp_bp)` | add noise to the rank before picking (= `SCORE(ADD(CS_PCT(score), MUL(amp_bp / 10000, NOISE(k))))`) |
-| a run's `with`: `user.<author>.NAME(args...)` | a transform you saved (11.6, "Your own transforms"); expands to the items it defines |
-| a run's `with`: `COST(...)`, `HOLD(hold && apx.IN_TOP(p))`, `WEIGHT(...)` | replace the backtest's one-way cost, long threshold, weights (names held, weight key, cap per stock, turnover cap); `cost`, `hold`, `weight` are the originals |
-| a run's `with`: `PERIOD(start, end)`, `ROLLING_OOS(is, oos, k)`, `ROLLING_IS(is, oos, k)`, `SPLIT(n, k)` | re-run the whole strategy on one date range only; `k` = `win` runs once per window (walk-forward, segments) |
-| old keys `interval`, `windows`, `cost_bp`, `p_long`, `p_short`, `rebalance_days`, `weight_mode`, `max_positions`, `max_weight_bp`, `max_turnover_bp` | still accepted, the same as the two rows above (`p_short` waits for the short-selling rules) |
-
-**Built-in checks** (all are definition files; read the full text with `backtest help="check: ..."`):
-
-| Name | What it does | Parameters (default) | Pass condition |
-|---|---|---|---|
-| `apx.PEER_SWAP` | peer swap: each selected stock recomputed with the return of its closest peer | `keep_bp` (0; 0..10,000) | the original has net return > 0 and IC != 0, and the swapped version keeps a given share of both the net return and the IC |
-| `apx.PAIR_SPLIT` | pair split: re-ranked inside each of the two sub-pools A and B | `min_spread_1e6` (1) | the IC of A and of B has the sign of the original and is not 0, and the quantile spread >= the bound |
-| `apx.RANDOM_HALF` | re-ranked on a random half of the stocks | `min_spread_1e6` (1) | the IC has the sign of the original and is not 0, and the quantile spread >= the bound |
-| `apx.COST_RETEST` | cost retest: one run for each of x1 ... xmult of the per-side cost | `mult` (3; 1..4), `min_ret_1e6` (1) | the net return at xmult >= the bound |
-| `apx.WALK_FORWARD` | from the last day backwards, one out-of-sample segment every `oos_days` with the in-sample segment right before it; a variant chosen in sample runs out of sample | `is_days` (504), `oos_days` (126), `min_windows` (2), `min_pos_bp` (5,000) | enough segments; the shares of segments with out-of-sample IC > 0 and with net value > 0 are both >= the bound |
-| `apx.PLACEBO` | recomputed after shuffling returns across the pool each day | `min_gap_x100` (200) | the original IC t-value exceeds the shuffled one by the bound |
-| `apx.SEGMENTS` | the period cut into n equal segments, metrics for each | `n` (4; 2..32), `min_pos_bp` (7,500) | the share of segments with IC > 0 >= the bound |
-| `apx.DSR` | Deflated Sharpe Ratio | `min_dsr_bp` (9,500) | DSR >= the bound (not blocking when no ledger is open) |
-
-- By default only the peer swap is on: `checks=["peer_swap"]`; `checks=[]` = screening only.
-- A built-in check is a **reserved check function with parameters**, the same grammar as an atom: `checks=["PEER_SWAP(5000)", "SEGMENTS(4, 7500)"]`. Parameters go in the order of the table above, all integers; trailing ones may be left out (= default); no brackets = all defaults. User checks the same way: `checks=["user.local.HALVES(3000)"]` (in the order of its definition's `params`).
-- Which ruler the peer swap uses to find the closest stock: the ruler is an **input**, written after the parameters: `checks=["PEER_SWAP(5000, inst_net)"]`; to change only the ruler write `PEER_SWAP(inst_net)`. The ruler is `ret` (daily return, the default), `ret_rank`, `vol_chg`, `amount_chg`, `turnover`, `turnover_rate`, `rev_yoy`, `inst_net`, `size`, `group_rank`, or an expression (e.g. `PEER_SWAP(DIFF(1, LOG(volume)))`: whole-market rank correlation over the 252 days before each period). The pair split and the `PEER_SWAP()`, `PEER_SIDE()` of user checks use the same ruler; the check record's `peer_ruler` names the one used.
-- At most 8 checks per strategy.
-- The old form `check_params={"PEER_SWAP.keep_bp": 5000, "PEER_SWAP.ruler": "inst_net"}` still works and expands to the same thing (same parameters, same `content_hash`, byte-identical results and records); the same parameter given both ways -> `APX_CONFLICT`.
-
-| Plain words | Written |
-|---|---|
-| at least half of the return kept after a peer swap | `checks=["PEER_SWAP(5000)"]` |
-| peers matched by institutional net buying, at least half kept | `checks=["PEER_SWAP(5000, inst_net)"]` |
-| net return still positive with trading costs doubled | `checks=["COST_RETEST(2)"]` |
-| 4 segments, IC positive in at least 3 | `checks=["SEGMENTS(4, 7500)"]` |
-
-### 11.6 Building your own check: `apx.check.v1`
-
-The 8 built-in checks are definitions of this very kind (`backtest help="check: PEER_SWAP"` shows one in full), and a user's check runs the same way. A check = "re-run a few times with something changed" + "compute a few integers from the re-runs" + "a condition on those integers".
-
-```json
-{"schema": "apx.check.v1", "name": "user.local.HALVES", "version": 1,
- "description": "前後兩半 IC 同號",
- "runs": [{"id": "seg", "with": "SPLIT(2, win)"}],
- "outputs": {"seg_ic": "seg.ic_days > 0 ? seg.ic_x1e4 : 0", "lo": "AMIN(seg_ic)", "hi": "AMAX(seg_ic)"},
- "pass": "lo > 0 || hi < 0"}
-```
-
-| Field | Meaning |
-|---|---|
-| `runs` | the re-runs and what each one changes (not written = the original); at most 8 |
-| `outputs` | numbers (integer or ratio) computed from the metrics of the runs; at most 16. These are the "screening metrics after the check", read in the threshold `screen_gate` as `check.<NAME>.<output>` |
-| `pass` | a condition over `outputs` (and `$params`, `env.*`) |
-| `params` | parameters: `{"name","default","min","max"}`, written `$name` in expressions |
-
-**Step 1: what each re-run changes (`runs`).** Each item is one re-run; `id` is required (expressions refer to it). What can change:
-
-| Key | Value | Meaning |
-|---|---|---|
-| `with` | a comma-separated list of transforms, one transform per item (table below) | the stock pool, returns, score, rebalance days, days, portfolio settings and date range are all changed here; not written = original |
-| `vary` | `{"k": [1, 2, 3]}` or `{"k": {"from": 1, "to": "$mult"}}` | expands the re-run into several (several variables allowed, one member per combination; members = window segments x the value counts of the variables, at most 4,096, more is an error. Each different transform also takes one slot of the round, see "One round holds at most" below; only portfolio arguments (`COST`, portfolio key names) take no slot and can reach 4,096); `with` reads it as `RUN.k`. A variable named after an old portfolio key (`p_long`, `rebalance_days`...) is applied directly |
-| old keys | `interval` (`full`, `window.is`, `window.oos`, `window.seg`, `{"begin","end"}`), `cost_bp`, `p_long`, `p_short`, `rebalance_days`, `weight_mode`, `max_positions`, `max_weight_bp`, `max_turnover_bp`; the top-level `windows` | still accepted, aliases of the `with` forms: `window.is` / `window.oos` = `ROLLING_IS` / `ROLLING_OOS(is, oos, win)`, `window.seg` = `SPLIT(n, win)`, `{"begin","end"}` = `PERIOD(begin, end)`, `"cost_bp":"prog.cost_bp * 3"` = `COST(cost * 3)`, `"p_long":"170"` = `HOLD(hold && apx.IN_TOP(170))`, `"rebalance_days":"21"` = `REBALANCE_WHEN(apx.EVERY(21))`... (the same definition) |
-
-Each item of `with` (commas inside parentheses do not separate items):
-
-| Written as | Changes | Meaning |
-|---|---|---|
-| a BOOL expression, or `UNIVERSE(expression)` | the stock pool | re-rank and re-run only among the stocks where it is true. Same grammar and units as `universe=` in chapter 8; cross-sectional operators (`CS_PCT`...) see the original pool, computed once. Several items in one run intersect |
-| `PEER_SIDE() == 0`, `PEER_SIDE() == 1` | the stock pool | similar stocks paired two by two, each pair split into groups A and B. `PEER_SIDE(ruler)` measures similarity with that expression (none = the `PEER_SWAP.ruler` one) |
-| `RANDOM_HALF()`, `RANDOM_HALF(k)` | the stock pool | a random half of the stocks (fixed across periods); k numbers the draw, a different k is a different half |
-| `RETURNS(expression)` | the returns | the expression must give a RATIO; `ret` is the original return. It is applied to the full-day, overnight and intraday return each; the intraday price path for touch exits stays as it was |
-| `PEER_SWAP()`, `PEER_SWAP(ruler)` | the returns | when a stock is picked, the whole bar of its closest peer on that day is used instead; ranks and holdings unchanged. Same as `REMAP(PEER_IDX())` |
-| `PEER_SWAP(lookback, every, step, rank, min_corr_bp, input[, group key])` | the returns | how peers are found, written out in full (`PEER_IDX` and `PEER_SIDE` take the same arguments): correlation of `input` over the `lookback` days before each period, one point every `step` days (`rank` 0 = return correlation, 1 = rank correlation; `ret` = daily return), re-paired every `every` days; a correlation below `min_corr_bp` is not a peer (`-10000` = no floor); no `group key` = the whole market, with one = only among stocks with the same key on the first day of the period (`PARENT_ID(1)` same industry, `CORR_GROUP(...)` correlation clusters). The default ruler = `PEER_SWAP(252, 126, 1, 0, 3000, ret)` |
-| `SHUFFLE()`, `SHUFFLE(k)`, `SHUFFLE(k, group key)` | the returns | returns shuffled across stocks each day (cross-sectional signal gone, market and distribution unchanged). k numbers the draw; with a group key only stocks with the same key are shuffled among themselves. Same as `REMAP(SHUFFLE_IDX(...))` |
-| `REMAP(index expression)` | the returns | each cell takes the whole bar, on the same day, of the stock the expression points at. `PEER_IDX()` and `SHUFFLE_IDX()` give a stock index (an integer); cells where the expression is invalid keep their own. To change only some cells: `REMAP(MASK(condition, PEER_IDX()))` |
-| `SCORE(expression)` | the score | `score` is the candidate's original score (per day, per stock); the new score is ranked inside this run's pool and picked the same way. Same grammar as score formulas (upper case, fixed point). `SCORE(score)` = no change |
-| `ENTRY_DELAY(n)` | the score | enter n days late: the score from n days ago, ranked in today's pool. Same as `SCORE(LAG(n, score))` |
-| `ENTRY_DELAY_ASOF(n)` | the score | enter n days late with the ranks of that earlier day's pool. Same as `SCORE(LAG(n, CS_PCT(score)))` |
-| `REBALANCE_WHEN(condition)` | rebalance days | rebalance on the days the condition holds. The condition must be market-wide (month start, `EVERY(n, k)`, a market condition...); same rule and same numbers as `rebalance_when` in a backtest; exposure stays as it was. `REBALANCE_WHEN(apx.EVERY(n))` = every n days after warm-up, the same numbers as the old key `rebalance_days=n` (n may be a `$param` or `RUN.var`) |
-| `PHASE(n, k)` | rebalance days | every n days, offset by k. Same as `REBALANCE_WHEN(EVERY(n, k))` (`EVERY` counts from the panel's first day, 0-based) |
-| `DAYS(weight)` | the days | how many times each day counts: the weight is an 11.1 screening-language expression (lower case, real numbers) over **this re-run's own** daily series `r`, `m`, `year`, `month`, `regime`, `half`, `day`, `b`; 0 = not counted, 1 = once, 2 = twice (truncated, at most 32); a BOOL is 0/1; warm-up days and days dropped by `FILTER` are not counted. On a day whose weight is invalid (unknown), whether and how often it counts is unknown, so the recollected fields are invalid: net return if any day is unknown, the IC and spread fields if any rebalance day is unknown; to count only days with a known weight write `FILTER(w, HAS(w))`. Positions and holdings run as they are; only the collection changes |
-| `DROP_TOP_DAYS(k)` | the days | without this re-run's k best daily net returns (= `DAYS(rank_desc(r) > k)`) |
-| `DROP_BOTTOM_DAYS(k)` | the days | without the k worst days (= `DAYS(rank_desc(-r) > k)`) |
-| `ONLY_DAYS(condition)` | the days | only the days where the condition holds (= `DAYS(condition)`), e.g. `ONLY_DAYS(regime > 0)` for bull days |
-| `BOOTSTRAP(seed, block)` | the days | block bootstrap of the days (= `DAYS(boot(seed, block))`); `vary` the seed for several draws and fold them with `PCT` |
-| `DROP_TOP_HELD(run, k)` | the stock pool | re-run without the k stocks that earned the most in run: the pool changes, so ranks are recomputed and other stocks get bought. Same as `!CS_TOPK(k, HELD_RET(run))` |
-| `DROP_BOTTOM_HELD(run, k)` | the stock pool | re-run without the k stocks that lost the most in run. Same as `!CS_TOPK(k, NEG(HELD_RET(run)))` |
-| `DROP_MOST_HELD(run, k)` | the stock pool | re-run without the k stocks held longest in run. Same as `!CS_TOPK(k, HELD_DAYS(run))` |
-| `HELD_RET(run)`, `HELD_DAYS(run)` | values inside a pool condition | per stock in run: the sum of returns while held (every piece that run's backtest itself booked on the stock: full days while held, the overnight or intraday part on next-open trade days, the touch-exit part; RATIO) and the number of days held at the close (COUNT). One value per stock, the same every day, 0 if never held; not weighted |
-| `RETUNE(f)` | the score | the same formula with every day-count argument times f/100 (floored), ranked in this run's pool. Day-count arguments = the arguments marked N in chapter 4 (days, periods, the period count of `RWIN_...` / `EWIN_...` / `RWIN_PCT`) and the window W of 4.12; the new value is clamped to that operator's legal range (e.g. `ROLL_STD` 2..1,260, `EMA` 2..84, the N of `RET_SKIP` must exceed M) and the number of clamps goes to the check record's `clamped`. f 1..1000; `RETUNE(100)` = unchanged |
-| `RETUNE_AT(i, f)` | the score | only the i-th day-count argument (from 0, in the formula's text order; a sub-expression used several times counts once). `prog.n_windows` = how many day-count arguments the formula has |
-| `SCORE_NOISE(k, amp_bp)` | the score | add noise to the rank before picking, same as `SCORE(ADD(CS_PCT(score), MUL(amp_bp / 10000, NOISE(k))))`. The noise depends only on (k, the day, the stock), the same rule as `RANDOM_HALF`, `SHUFFLE`, `BOOTSTRAP`: a re-run gives the same bits, whichever check or run it is written in, and a different k is another draw |
-| `COST(expr)` | cost | the one-way cost (bp) becomes the expression's value; `cost` is the original, e.g. `COST(cost * 3)`, `COST(cost * c.k)` |
-| `HOLD(hold && apx.IN_TOP(p))` | long threshold | buy only at percentile rank >= p/200 (180 = top 10%); `hold` is the original entry condition. p may be `RUN.var` or `WINNER(...)` |
-| `WEIGHT(expr)` | weights | `weight` is the original. Takes `apx.SHARE(apx.PICK(N, false[, 0[, turnover cap]]), key)`: N = names held (`prog.max_positions` keeps it), the turnover cap is a ratio (`0.3`); key `1` equal, `apx.RANK_KEY()` by rank, `INV_VOL_KEY(20, RET(1, close))` inverse volatility, `weight` as before; `apx.CAP(cap, ...)` caps each stock (a ratio, `0.1` = 10%). E.g. `WEIGHT(apx.SHARE(apx.PICK(10, false), 1))`, `WEIGHT(apx.CAP(0.1, weight))` |
-| `PERIOD(start, end)`, `PERIOD(start, end, windows)` | date range | the whole strategy re-run on day indices [start, end), positions start from cash at the start (not just the metrics of that range; for that write `ONLY_DAYS(day >= ...)`). May use `env.first` (first day after warm-up), `env.n_days`, `$param` and this run's `vary` variable; bounds that use `win` (window number, from 0) run once per window, the number of windows is the third argument (`n_windows`, at most 32) |
-| `ROLLING_OOS(is, oos, k[, mx])`, `ROLLING_IS(is, oos, k[, mx])` | date range | walk-forward out-of-sample / in-sample segments: cut every oos days back from the last day with is days in sample right before, the in-sample start >= warm-up, the earliest is k = 0, more than mx (default 32) keeps the latest. k = `win` runs once per window (`WINNER` reads the same window); `RUN.k` with `vary {"k":{"from":0,"to":"n_windows - 1"}}` expands by vary; a number runs that segment only. Number of windows = `ROLLING_N(is, oos[, mx])` |
-| `SPLIT(n, k[, mx])` | date range | segment k of [warm-up, last day) cut into n equal parts; k = `win` runs once per segment. Number of segments = `SPLIT_N(n[, mx])` |
-| `user.<author>.NAME(args...)`, `user.<author>.NAME@version(...)` | as defined | your own transform (below, "Your own transforms"): its `body` with the arguments substituted expands to those items; the same transform, and the same `content_hash`, as writing the expansion; no version = the latest |
-
-- One run may carry several stock-pool conditions and at most one return transform (two kinds: write two runs).
-- Score transforms may be stacked and apply in the order written (each one's `score` is the previous result); at most one rebalance-day transform per run. `score` is only allowed inside `SCORE(...)`.
-- Day transforms (the `DAYS` family) may be written several times; the weights multiply, and the same run may also change the pool or the returns. A run with a day transform reads only the fields that are recollected with the weights: `net_ret_1e6` (sum of weight x daily net return), `ic_x1e4`, `ic_t_x100`, `ic_pos_x1e4`, `ic_days` (the rebalance-day IC, weighted), `spread_1e6`, `spread_days`; the other fields (`max_dd_1e6` included) give `E_DAYS_FIELD` (read them from a run without a day transform; a weighted drawdown is the screening expression `MAX(DRAWDOWN(r * weight))`). All weights 1 (e.g. `DAYS(1)`, `DROP_TOP_DAYS(0)`) gives the original run's value in these fields.
-- The weight is in the lower-case screening language; a score formula in upper case (`DAYS(TOP_K(R, 5))`) or a per-strategy scalar (`ic_x1e4`) gives `E_CHECK_LANG`. A reserved function and its expansion are the same check identity.
-- Expressions may use `$param` and this run's `vary` variable (`RUN.var`); they are replaced by their integer values first. The `vary` values must then be numbers or `$param`; either end of a range may also use `prog.n_windows` (e.g. `{"from":0,"to":"prog.n_windows - 1"}`: the number of members follows each formula's number of day counts).
-- Re-tuning (`RETUNE`, `RETUNE_AT`) is a score transform that always applies first within a run (it changes the formula itself), then the `SCORE` family; writing it before or after is the same transform. When the formula has too few day counts (none, or `RETUNE_AT`'s i ≥ `prog.n_windows`) that formula fails this check and the record says `"error":"E_FORMULA_NO_WINDOW"`; a check that uses the `RETUNE` family also records `clamped`. A `vary` range up to `prog.n_windows` reserves 16 score transforms (the limit); to open it together with other score transforms keep it smaller, e.g. `"to":"MIN2(prog.n_windows, 4) - 1"`.
-- One round holds at most 2 different stock pools, 2 different return transforms, 16 different score transforms, 32 different rebalance-day transforms and 255 different day weightings (`BOOTSTRAP` and the like); more returns `E_RES_LIMIT` (a transform used by several runs or checks counts once; `ENTRY_DELAY(2)` and `SCORE(LAG(2, score))` are the same one).
-- Referring to an earlier run (`HELD_RET`, `HELD_DAYS`, `DROP_*_HELD`): the referred run has to finish first, so the run that refers to it moves to the next stage by itself (at most 4 stages); the referred run cannot have `vary` or windows and a run cannot refer to itself (`E_RUN_REF_SELF`). The pool is computed once per candidate, at most 16 different ones per round.
-- The old keys `universe` and `ret` and the old names (`universe.peer_a`, `universe.peer_b`, `universe.random_half`, `ret.peer_swap`, `ret.shuffle`) are still accepted; they mean the same as writing them in `with`.
-- Portfolio settings (`COST`, `HOLD`, `WEIGHT`) change each setting once per run, and the date range once per run (twice gives `E_WITH_TWICE`). `WEIGHT` and `HOLD` arguments are read like the backtest `weight` and `hold` (the same shape table): the `COST` expression, the `apx.PICK` count and the `apx.IN_TOP` threshold may be check expressions (`$param`, `RUN.var`, `prog.FIELD`, `WINNER(...)`); the cap per stock and the turnover cap are numbers.
-- The date ranges that use `win` in one check share one number of windows (in-sample and out-of-sample with the same is, oos; otherwise `E_WINDOWS`); `n_windows` is that number. `ROLLING_N` and `SPLIT_N` are counts (integers) for `vary`'s `to` or `PERIOD`'s third argument, not transforms.
-
-| In plain words | The run |
-|---|---|
-| re-run on large caps only | `{"id":"big","with":"CS_PCT(fund.mktcap) >= 0.7"}` |
-| re-run without financials | `{"id":"x","with":"!(industry in {17})"}` |
-| re-run on large caps that are above their one-year average | `{"id":"bu","with":"CS_PCT(fund.mktcap) >= 0.7, close > ROLL_MEAN(250, close)"}` |
-| still profitable after taking out the market average | `{"id":"ex","with":"RETURNS(SUB(ret, MKT_MEAN(ret)))"}`; `pass` is `ex.net_ret_1e6 > 0` |
-| still profitable with daily moves capped at ±10% (not made by a few big days) | `{"id":"c","with":"RETURNS(MIN2(MAX2(ret, -0.1), 0.1))"}` |
-| returns shuffled inside market-cap deciles; the original IC t must be 2 higher | `{"id":"sh","with":"SHUFFLE(0, CS_QCUT(10, fund.mktcap))"}`; output `"gap":"base.ic_t_x100 - sh.ic_t_x100"`, `pass` is `gap >= 200` |
-| two different random halves, both with the IC sign of the original | `{"id":"h","vary":{"s":[1,2]},"with":"RANDOM_HALF(h.s)"}`; `pass` is `COUNT(SIGN(h.ic_x1e4) == SIGN(base.ic_x1e4)) == 2` |
-| large caps only, with the returns of the closest peers | `{"id":"bs","with":"CS_PCT(fund.mktcap) >= 0.7, PEER_SWAP()"}` |
-| peer swap with peers matched on volume changes | `{"id":"sw","with":"PEER_SWAP(DIFF(1, LOG(volume)))"}` |
-| enter 1 to 3 days late; still profitable at 3 days | `{"id":"late","vary":{"n":[1,2,3]},"with":"ENTRY_DELAY(late.n)"}`; `pass` is `LAST(late.net_ret_1e6) > 0` |
-| stable when rebalance days shift (monthly, offsets 0 to 15, at least 80% profitable) | `{"id":"ph","vary":{"k":{"from":0,"to":15}},"with":"PHASE(21, ph.k)"}`; `pass` is `COUNT(ph.net_ret_1e6 > 0) * 10 >= 16 * 8` |
-| still profitable when rebalancing on the first trading day of each month | `{"id":"mo","with":"REBALANCE_WHEN(MONTH_START())"}`; `pass` is `mo.net_ret_1e6 > 0` |
-| score smoothed over 5 days keeps the IC sign | `{"id":"sm","with":"SCORE(ROLL_MEAN(5, score))"}`; `pass` is `SIGN(sm.ic_x1e4) == SIGN(base.ic_x1e4)` |
-| large caps only and 2 days late, together | `{"id":"bl","with":"CS_PCT(fund.mktcap) >= 0.7, ENTRY_DELAY(2)"}` |
-| does it still earn without its best 5 days | `{"id":"nobest","with":"DROP_TOP_DAYS(5)"}`; `pass` is `nobest.net_ret_1e6 > 0` |
-| without the worst 5 days, how much more it earns | `{"id":"noworst","with":"DROP_BOTTOM_DAYS(5)"}`; output `"lift":"noworst.net_ret_1e6 - base.net_ret_1e6"` |
-| on bear days only, the IC must still be positive | `{"id":"bear","with":"ONLY_DAYS(regime < 0)"}`; `pass` is `bear.ic_days > 0 && bear.ic_x1e4 > 0` |
-| 16 day bootstraps, 95% of them profitable | `{"id":"bs","vary":{"s":{"from":1,"to":16}},"with":"BOOTSTRAP(bs.s, 21)"}`; output `"p05":"PCT(bs.net_ret_1e6, 500)"`, `pass` is `p05 > 0` |
-| still profitable without the 5 stocks that earned the most | `{"id":"base"},{"id":"cut","with":"DROP_TOP_HELD(base, 5)"}`; `pass` is `cut.net_ret_1e6 > 0` |
-| IC keeps its sign without the 3 stocks held longest | `{"id":"base"},{"id":"m","with":"DROP_MOST_HELD(base, 3)"}`; `pass` is `SIGN(m.ic_x1e4) == SIGN(base.ic_x1e4)` |
-| day counts times 0.9 and 1.1, each keeps 70% of the net return | `{"id":"base"},{"id":"j","vary":{"f":[90,110]},"with":"RETUNE(j.f)"}`; output `"worst":"base.net_ret_1e6 > 0 ? AMIN(KEEP_BP(j.net_ret_1e6, base.net_ret_1e6)) : 0"`, `pass` is `worst >= 7000` |
-| one day count at a time (times 0.9), each still earns | `{"id":"q","vary":{"i":{"from":0,"to":"prog.n_windows - 1"}},"with":"RETUNE_AT(q.i, 90)"}`; `pass` is `ALL(q.net_ret_1e6 > 0)` |
-| 8 draws of 5% score noise, at least 7 still earn | `{"id":"nz","vary":{"s":{"from":1,"to":8}},"with":"SCORE_NOISE(nz.s, 500)"}`; `pass` is `COUNT(nz.net_ret_1e6 > 0) >= 7` |
-| "large caps only and 2 days late, together" saved as your own transform, days late as an argument | `{"id":"bl","vary":{"n":[1,2,3]},"with":"user.local.BIG_LATE(bl.n)"}` (definition file below) |
-
-**Your own transforms (`apx.noun.v1`, `out_unit` `TRANSFORM`) = your own reserved functions.** Save a set of transforms you use often under one name, in the same kind of definition file as the user functions of chapter 12; the official `ENTRY_DELAY`, `ENTRY_DELAY_ASOF`, `PHASE`, `DROP_TOP_DAYS`, `DROP_BOTTOM_DAYS`, `ONLY_DAYS`, `BOOTSTRAP`, `DROP_TOP_HELD`, `DROP_BOTTOM_HELD`, `DROP_MOST_HELD` and `SCORE_NOISE` are definitions of the same kind (e.g. the `body` of `ENTRY_DELAY` is `SCORE(LAG($n, score))`, that of `DROP_TOP_DAYS` is `DAYS(rank_desc(r) > $k)`), expanded the same way with the same `content_hash` rule:
-
-```json
-{"schema": "apx.noun.v1", "name": "user.local.BIG_LATE", "version": 1, "out_unit": "TRANSFORM",
- "description": "large caps only, entering n days late",
- "params": [{"name": "n", "default": 1}],
- "body": "CS_PCT(fund.mktcap) >= 0.7, ENTRY_DELAY($n)"}
-```
-
-- `body` = one or more `with` items (comma-separated); parameters are written `$name` (only those declared in its own `params`); it may use other user transforms (at most 8 levels deep). No `inputs`.
-- Write it as a whole `with` item: `user.local.BIG_LATE(2)`; arguments follow the order of `params`, trailing ones may be left out (= default); this run's `vary` variable may be an argument (`user.local.BIG_LATE(bl.n)`, one transform per value). Pin a version with `user.local.BIG_LATE@1(2)`.
-- Written like a user function; when a backtest uses a check that calls it, the saved transforms are sent to the engine with it and do not count towards the 8 checks.
-- Error codes: `E_XFN` (not `TRANSFORM`, no `body`, has `inputs`, nested more than 8 levels), a wrong number of arguments returns `E_WITH_TYPE` (with the call form, as for the official reserved functions), `E_PARAM` (`body` uses an undeclared `$name`), a missing version returns `E_WITH_UNKNOWN`; every item of `body` is checked by the `with` rules (the error codes above), each with its position and a fix you can paste.
-
-**The identity of a check, and the check ledger.**
-
-- A check's identity = name@version + the `content_hash` of the normalised definition + parameter values + the ruler (only when it uses `PEER_SWAP()`, `PEER_SIDE()` or `PEER_IDX()` without a ruler) + the seed `val_alt_seed` + the name@version of every user transform it uses.
-- In the check record (the `checks` of each candidate in the library's `validation.json`), a user check, or one whose transforms take arguments, has three more fields after `name` and `version`: `id` (the identity, 16 hex digits), `uses` (the name@version of the user transforms used) and `seed`. The records of the 8 built-ins are byte-for-byte as before.
-- `env.n_checks_tried` = how many different checks this candidate has been through in this library before this backtest; `env.n_checks_pass` = how many of them it passed. The same identity run several times counts once, and passing once counts as passed; built-ins count by name@version; invalid when there is no library (the quantity does not exist). No built-in check reads them.
-- The re-runs of a check are not trials and do not add to the multiple-testing trial count. To discount "try many checks on one strategy and keep it if one passes", write it into `pass` yourself (e.g. `tried <= 3 && ...`).
-
-**Step 2: to cut time, write the date range in `with`.** `ROLLING_IS(504, 126, win)`, `ROLLING_OOS(504, 126, win)`: from the last day backwards every 126 days, the 504-day in-sample part right before, one run per window; `SPLIT(4, win)`: 4 equal segments. The old form (top-level `windows` plus `interval`) is still accepted.
-
-**Step 3: compute outputs (`outputs`).** `RUN.FIELD` reads a metric of one re-run; field names as the scalar atoms of 11.1 (`net_ret_1e6`, `max_dd_1e6`, `ic_x1e4`, `ic_t_x100`, `ic_days`, `spread_1e6`, `quint_1e6_1`...`5`, `turnover_bp_avg`...). A re-run with windows or `vary` is a series of values and needs an aggregate to become one number; an output may only refer to outputs written before it; names must not clash with field names, run ids, parameter names, `env` or `prog`.
-
-**Step 4: write the condition (`pass`).**
-
-**Step 5: use.** A backtest with `checks=["user.local.HALVES"]`; parameters go in the brackets in the order of the definition's `params`: `checks=["user.local.HALVES(3000)"]`. At most 8 checks per strategy.
-
-Check expression values are integers or ratios: division or % by 0 -> invalid (the output is recorded as null and the check fails); comparisons and logic return 0 / 1.
-
-| Kind | What can be written |
-|---|---|
-| Values | numbers, `$param`, `env.NAME`, `prog.FIELD`, `RUN.FIELD` (a metric of one run; field names as the scalar atoms of 11.1), `RUN.VAR` (a variable of `vary`) |
-| Operators | `+ - * / %`, comparisons, `&& \|\| !`, `?:` |
-| Functions | `ABS(x)`, `MIN2(a, b)`, `MAX2(a, b)` (same names as score formulas), `SIGN(x)` (-1 / 0 / 1), `KEEP_BP(variant, original)` (variant / original, in ten-thousandths, e.g. `KEEP_BP(swap.net_ret_1e6, base.net_ret_1e6)`; original 0 -> invalid), `HAS(x)` (1 with a value, 0 when invalid; the only function that looks at invalid, as in screening), `FILTER(x, condition)` (as in screening: condition known and true -> member, value = x; known and false -> not a member, aggregates skip it; condition invalid -> member with an unknown value) |
-| Aggregates | `COUNT` `SUM` `ALL` `ANY` `AMIN` `AMAX` (the window dimension first, else the `vary` dimension), `FIRST` `LAST`, `NTH(expr, k)` (the k-th of `vary`, from 0), `PCT(expr, q_bp)` (percentile over `vary`, smallest first: the floor((n - 1) x q_bp / 10,000)-th, from 0; q_bp clamped to 0..10,000, e.g. `PCT(bs.net_ret_1e6, 500)` = the 5th percentile), `WINNER(RUN, FIELD, VAR)` (the variable value of the member with the largest FIELD in that run; used in another run's portfolio setting = pick in-sample, use out-of-sample, e.g. `HOLD(hold && apx.IN_TOP(WINNER(is, net_ret_1e6, p)))`; invalid if any member's FIELD is invalid), `LEN(x)` (how many members, regardless of value; how many `vary` values: `LEN(c.k)`), `n_windows`. A member with an invalid value makes the result invalid unless the answer does not depend on it: `FIRST` `LAST` `NTH` look at that one member only, `ALL` is 0 once one member is known false, `ANY` is 1 once one is known true; no members: `COUNT` `SUM` `LEN` 0, `ALL` 1, `ANY` 0, the rest invalid. Only the known values: `MEAN(FILTER(x, HAS(x)))`; let missing values pass: `ALL(!HAS(x) \|\| x > 0)` |
-| Old forms | lower-case names are accepted and identified by the upper-case form (same definition, same `content_hash`): `min(a, b)` = `MIN2(a, b)`, `min(x)` = `AMIN(x)`, `keep_bp(...)` = `KEEP_BP(...)`...; `MIN(a, b, c)` answers with the fix `MIN2(MIN2(a, b), c)` |
-| `env` | `n_days` (panel days), `first` (first day after warm-up), `n_symbols`, `peer_nn_corr_bp` (average peer correlation), `peer_fallback_bp`, `peer_paired_bp`, `mt_dsr_bp`, `mt_ic_padj_bp`, `mt_n_eff_x100`, `ic_t_x100`, `net_ret_1e6`, `n_checks_tried`, `n_checks_pass` (the check ledger, above). A quantity that does not exist (`mt_*` without the ledger, the check ledger without a library) is invalid |
-
-| Plain words | `runs` -> `outputs` -> `pass` |
-|---|---|
-| IC must also be positive over the last year | `[{"id":"late","with":"PERIOD(env.n_days - 252, env.n_days)"}]` -> `{"late_ic":"late.ic_days > 0 ? late.ic_x1e4 : 0"}` -> `late_ic > 0` |
-| profitable with both weekly and monthly rebalancing | `[{"id":"rb","vary":{"rebalance_days":[5,21]}}]` -> `{"worst":"AMIN(rb.net_ret_1e6)"}` -> `worst > 0` |
-| profitable on a random half of the stocks with costs tripled | `[{"id":"h","with":"RANDOM_HALF(), COST(cost * 3)"}]` -> `{"r":"h.net_ret_1e6"}` -> `r > 0` |
-| at most 3 different checks tried on this strategy before, and IC positive over the last year too | `[{"id":"late","with":"PERIOD(env.n_days - 252, env.n_days)"}]` -> `{"tried":"env.n_checks_tried","late_ic":"late.ic_days > 0 ? late.ic_x1e4 : 0"}` -> `tried <= 3 && late_ic > 0` |
-| profitable with only 10 holdings, max drawdown <= 40% | `[{"id":"n10","with":"WEIGHT(apx.SHARE(apx.PICK(10, false), weight))"}]` -> `{"r":"n10.net_ret_1e6","dd_bp":"n10.max_dd_1e6 / 100"}` -> `r > 0 && dd_bp <= 4000` |
-| profitable with a 10% cap per stock and a 30% turnover cap | `[{"id":"cap","with":"WEIGHT(apx.CAP(0.1, apx.SHARE(apx.PICK(prog.max_positions, false, 0, 0.3), weight)))"}]` -> `{"r":"cap.net_ret_1e6"}` -> `r > 0` |
-| pick the long threshold in-sample, confirm out-of-sample, both windows profitable | `[{"id":"is","vary":{"p":[170,180,190]},"with":"ROLLING_IS(504, 252, win, 2), HOLD(hold && apx.IN_TOP(is.p))"},{"id":"oos","with":"ROLLING_OOS(504, 252, win, 2), HOLD(hold && apx.IN_TOP(WINNER(is, net_ret_1e6, p)))"}]` -> `{"oos_ret":"oos.net_ret_1e6","ok":"ALL(oos_ret > 0)"}` -> `n_windows >= 2 && ok == 1` |
-| 4 segments over the whole period, IC positive in each | `[{"id":"seg","with":"SPLIT(4, win)"}]` -> `{"ic":"seg.ic_days > 0 ? seg.ic_x1e4 : 0","ok":"ALL(ic > 0)"}` -> `n_windows == 4 && ok == 1` |
+The combinations of one formula (portfolio settings, thresholds tried with `grid`) are ordered by it, larger first, those without a number last. Without it the combined score orders them (with `grid`, the thresholds compare `apx.SHARPE`). Example: `"grid_by":"apx.CALMAR"`.
 
 ---
 
-## 12. User functions
-
-### 12.1 The definition file `apx.noun.v1`
-
-A user function is a JSON definition file, not code. Corpus R17, "build a 14-day RSI yourself":
-
-```json
-{"schema": "apx.noun.v1", "requires": "apx-std>=1.0",
- "name": "user.local.RSI", "version": 1, "description": "Wilder RSI（α = 1/14）",
- "inputs": [{"name": "x", "unit": "PRICE"}],
- "params": [{"name": "k", "default": 42, "min": 0, "max": 756}],
- "body": "RATIO(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), ADD(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), SMOOTH($k, 0.071429:RATIO, MAX2(NEG(DIFF(1, x)), 0:PRICE))))",
- "out_unit": "RATIO"}
-```
-
-Use: `NEG(user.local.RSI(42, close))`.
-
-| Field | Rule |
-|---|---|
-| `name` | `user.<author in lower case>.<NAME in upper case>` |
-| `version` | an integer >= 1. `name@version` is immutable: installing the same content again does nothing, different content needs a new version number |
-| `inputs` | formal inputs: `name` and `unit` (a unit name, or `X` = any numeric unit). May be empty |
-| `params` | integer parameters: `name`, `default`, optionally `min`, `max`, `grid` (the values a backtest tries) |
-| `body` | the definition: the grammar of chapter 2; `$param` stands for a parameter and a formal input name for the sub-tree given as input |
-| `out_unit` | the unit of the root after expansion; must match the real one |
-| `description` | descriptive |
-
-### 12.2 Writing and calling
-
-Call: `user.<author>.NAME(params..., inputs...)`.
-
-- Parameters first, inputs after. The leading arguments (number of arguments - number of inputs) are parameters, in declaration order; missing ones take their default.
-- Parameter values must lie within the declared `min`..`max`.
-- The unit of an input must equal the declared one (an input declared MONEY is the old spelling and counts as `X`: any numeric unit); a constant input is read in the declared unit.
-- A version may be given: `user.local.RSI@1(42, close)`. Without one = the latest version; when one user function refers to another, the version referred to is recorded at installation, so a later version of that function changes nothing.
-- User functions may refer to other user functions, without cycles; expansion is at most 128 levels deep.
-
-### 12.3 Expansion
-
-A user function is expanded at compile time: parameters and inputs are substituted into the definition, giving one tree of atoms. Equal sub-expressions are one node.
-
-- The expanded size counts toward the node limit of a formula (chapter 13).
-- After expansion it is the same tree as writing the atoms, so the three hardware targets agree; the result library records each `name@version` used.
-
-### 12.4 User functions for conditions
-
-A user function with `out_unit` BOOL, no `inputs`, and a body that uses code columns or `in {...}` is a **condition noun**: it works only in conditions (stock pool, `hold`) and cannot go into a score formula.
-
-Example: store a seed basket with the body `GSUM(CORR_GROUP(RATIO(close, LAG(1, close))), symbol in {"2330", "2382", "3231"}) > 0`; afterwards write `universe="user.<you>.NAME()"` or `universe="!FILL(user.<you>.NAME(), 0:BOOL)"`.
-
----
-
-## 13. Limits
+## 12. Limits
 
 These are technical limits, not strategy rules.
 
-### 13.1 Formula size
+### 12.1 Formula size
 
 | Item | Limit |
 |---|---|
@@ -2361,14 +2037,13 @@ These are technical limits, not strategy rules.
 | parameterised operators | 128 |
 | inputs per operator | 2 |
 | nesting of the text (a call, a parenthesis, a unary minus and a ternary each count one level) | 128 levels |
-| user-function expansion depth | 128 levels |
 
-- Nodes are counted **after expansion to atoms**: user functions and the reserved functions expanded at text level (5.2) are expanded; a reserved function marked R in chapter 4 (`RET`, `CS_PCT`...) is one node. Columns and constants count; equal sub-expressions count once.
+- Nodes are counted **after expansion to atoms**: the reserved functions expanded at text level (5.2) are expanded; a reserved function marked R in chapter 4 (`RET`, `CS_PCT`...) is one node. Columns and constants count; equal sub-expressions count once.
 - For instance `MKT_MEAN(column)` is 4 nodes after expansion and `EW_INDEX(close)` 31.
 - Every strategy carries complexity figures (`complexity`: nodes, depth, parameterised operators) in lists, reports and comparisons.
 - Over the limit the answer is `APX_ENGINE_LIMIT`, and the message carries the actual node count.
 
-### 13.2 Windows and parameters
+### 12.2 Windows and parameters
 
 | Limit | Operators |
 |---|---|
@@ -2384,16 +2059,15 @@ These are technical limits, not strategy rules.
 
 For two-parameter operators each parameter must fit 16 bits (the first 0..65,535, the second 0..32,767).
 
-### 13.3 Warm-up
+### 12.3 Warm-up
 
 The warm-up of a formula (the warm-up of its nodes added along the tree) must be **less than panel days / 3**.
 
 - The Taiwan panel has 4,127 trading days -> a warm-up limit of 1,375 days, enough for a 1,260-day window.
 - Over the limit the plan returns an error stating how many days the formula looks back and how many the panel allows.
-- `config={"lookback_div": 2}` relaxes it to panel days / 2 (corpus R22: the change over one year of the gap to a 5-year average).
 - Backtest formulas (`hold`, `exposure`, the market part of `exit_when`...) have a warm-up too; during it the condition does not hold.
 
-### 13.4 Constants and money
+### 12.4 Constants and money
 
 | Item | Range |
 |---|---|
@@ -2403,7 +2077,7 @@ The warm-up of a formula (the warm-up of its nodes added along the tree) must be
 | PRICE | about +-9.22 trillion per share |
 | QTY, AMOUNT | integers, about +-9.22 x 10^18 shares or currency units |
 
-### 13.5 Others
+### 12.5 Others
 
 | Item | Limit |
 |---|---|
@@ -2412,26 +2086,23 @@ The warm-up of a formula (the warm-up of its nodes added along the tree) must be
 | symbols listed one by one in a stock pool | 20 (over the whole condition) |
 | one formula reading `pos.*` in a position rule (`exit_when`, `keep_when`, `add_when`, `cut_when`) | at most 15 intermediate values held at once (beyond that, split it into comparisons joined with `&&`, `\|\|`) |
 | terms in `exit_below` / `exit_above` | 1-3 each |
-| user-function grid x bindings | 20,000 combinations |
 | threshold grid `grid` | names in portfolio rules: base-grid settings x threshold sets <= 32,767; names in score formulas: 1..256 values each, at most 20,000 trees after expansion |
-| checks | 8 checks per strategy; per check 8 runs, 16 outputs, 32 segments; the members one run expands into (window segments x the value counts of its `vary` variables) at most 4,096 |
 | portfolio arguments | the ranges of section 9.2 |
 
 ---
 
-## 14. Error codes and fixes
+## 13. Error codes and fixes
 
 Every error answer carries: the code, which formula, the character position, the message, a hint; a mistyped name also comes with the closest names. Validation happens at plan time, not after a run has started.
 
-### 14.1 Formulas and user functions
+### 13.1 Formulas
 
 | Code | When | Fix |
 |---|---|---|
 | `APX_SYNTAX` | wrong parentheses or commas, an incomplete formula, `?:` without `:`, an unknown character, a malformed number, something left after the formula | check parentheses and commas; `NAME(params..., inputs...)`; `condition ? value1 : value2` |
 | `APX_SYNTAX` | the formula is only a constant | it needs at least one column |
 | `APX_UNKNOWN_COLUMN` | the panel has no such column | look up column keys with `backtest help="column"`; the answer lists the closest names |
-| `APX_UNKNOWN_NOUN` | the name is not an operator, an alias or an installed user function | look it up with `backtest help="..."`; the answer lists the closest names. Names from other languages and lower-case names get the form written out; a `user.*` not installed gets the definition shape to install (2.7) |
-| `APX_UNKNOWN_PARAM` | `$name` is not declared, or is used outside the body of a user function | declare `$params` in `params`; they appear only in a body |
+| `APX_UNKNOWN_NOUN` | the name is not an operator or an alias | look it up with `backtest help="..."`; the answer lists the closest names. Names from other languages and lower-case names get the form written out (2.7) |
 | `APX_UNIT_MISMATCH` | units disagree (PRICE + QTY, QTY x QTY) | bring both sides to the same unit or to unitless numbers: `RATIO(a, b)`, `CS_PCT(x)`; for traded value use the column `px.turnover` |
 | `APX_UNIT_MISMATCH` | one side a price or per-share value (PRICE), the other a company total (AMOUNT) | per-share values are `FN_PS(total, shares)`; a total against market cap is `RATIO(total, fund.mktcap)` |
 | `APX_UNIT_MISMATCH` | `&&`, `\|\|`, `!` or the condition of `?:` is not BOOL | both sides must be the results of comparisons; multiply numbers with `*` |
@@ -2444,9 +2115,6 @@ Every error answer carries: the code, which formula, the character position, the
 | `APX_UNIT_MISMATCH` | a rank inside a group `GRANK` added to or compared with a ratio; a numeric column as the input of an event-days operator; `FILL(condition, 0:RATIO)` | the fix in the message: `GPCT(g, x)`, `EV_CHANGE(column)`, `0:BOOL` (2.7) |
 | `APX_UNSUPPORTED` | `SELECT(...)` or the four-input `REC2` | write `SELECT` as `c ? a : b`; use `SMOOTH` or two-input forms instead of `REC2` |
 | `APX_ENGINE_LIMIT` | more than 128 nodes after expansion | the answer carries the node count; a reserved function marked R is one node and can replace a stretch of atoms |
-| `APX_CYCLE` | user functions refer to each other in a cycle, or nest deeper than 128 levels | break the reference |
-| `APX_FIELD` | a wrong field in a definition file (`name`, `version`, `schema`, `body`, `out_unit`) | `name` = `user.<author in lower case>.<NAME in upper case>`; `version` >= 1; `out_unit` is a unit name |
-| `APX_CONFLICT` | the same name and version with different content | install again with `version` + 1 |
 | `APX_INVALID_DEFINITION` | a formula in `formulas` does not validate | the answer lists each failing formula with its reason |
 
 Frequent messages (the code is one of the above):
@@ -2454,7 +2122,7 @@ Frequent messages (the code is one of the above):
 | The message means | Fix |
 |---|---|
 | the unit of the root is BOOL: ranking needs a score | as a filter write `MASK(condition, score)`; to rank by how often it holds write `COUNT(20, condition)` |
-| this formula looks back N trading days, the panel allows M | shorten the window, or `config={"lookback_div": 2}` |
+| this formula looks back N trading days, the panel allows M | shorten the window |
 | the first input of `FN_EP` / `FN_BP` / `FN_DY` must be a per-share value | use `eps`, `dps` or `FN_PS(total, shares)`; a total against market cap is `RATIO(total, fund.mktcap)` |
 | one input is a per-share value, the other a company total | bring both to the same kind |
 | the first input of `FN_DY` must be an event column | use `dps`, which has a value only on ex-dividend days; summing a carried column counts the same dividend many times |
@@ -2467,7 +2135,7 @@ Frequent messages (the code is one of the above):
 | a condition noun inside a score formula | condition nouns work only in `universe` or `portfolio.hold` |
 | the input of `CORR_GROUP` / `CORR_SEED` cannot be only a constant; no nesting | the input is a numeric formula over panel columns |
 
-### 14.2 Conditions, stock pool, backtest
+### 13.2 Conditions, stock pool, backtest
 
 | Code | When | Fix |
 |---|---|---|
@@ -2497,24 +2165,18 @@ Frequent messages (the code is one of the above):
 | `E_COND_VALUE` | a `conditions` value is a number, evaluates to a value, refers to another condition, or reads position state; `conditions` is not an object | numbers to `params`; add a comparison; combine in `universe`; position state in `portfolio.exit_when` / `keep_when` |
 | `APX_UNSUPPORTED` | the stock pool uses a parameter with several values to try | one value per run |
 
-### 14.3 Screening and checks
+### 13.3 Result metrics
 
 | Code | When | Fix |
 |---|---|---|
-| `E_UNKNOWN_NAME` | not an atom, a series, a formal input or a definition | the answer adds "did you mean ..."; `backtest help="metric"` |
-| `E_UNKNOWN_FN` | an unknown function; a score-formula upper-case name in a screening slot (`ROLL_MEAN(3, r)`, `WSUM`) | the function table of 11.1; the answer gives this slot's form (2.8) |
-| `E_FN_AS_VALUE` | a function-type definition used as a value without parentheses | `apx.SHARPE_OF(r)` |
+| `E_UNKNOWN_NAME` | not an atom, a series or an `apx.*` metric | the answer adds "did you mean ..."; `backtest help="metric"` |
+| `E_UNKNOWN_FN` | an unknown function; a name only score formulas have, used in a result metric (`ROLL_MEAN(3, r)`, `WSUM`) | the function table of 11.1; the answer gives this slot's form (2.8) |
+| `E_FN_AS_VALUE` | a function-type metric used as a value without parentheses | `apx.SHARPE_OF(r)` |
 | `E_ARITY`, `E_ARGS` | the wrong number of arguments | |
-| `E_CYCLE` | definitions refer to each other in a cycle | |
-| `E_CHECK_STAGE` | `check.*` used in `screen_pick` / `grid_by`, or the threshold uses `check.*` with no check on | write it in the threshold `screen_gate` and turn that check on in `checks` |
-| `E_NO_BENCH` | a threshold (`screen_gate` / `screen_pick` / `screen_admit`) uses the market benchmark (series `b`, `apx.BEAT_B_ANN`, `apx.B_ANN`, `apx.EXCESS_B_ANN`, `apx.IR_B`, `apx.BETA_B`, `apx.YEARS_BEAT_B`) and the panel has no total-return index column `mkt.idx_tr`: that term has no value for any candidate, so the plan fails instead of running a backtest that keeps nothing | drop that term, or use one that does not need the index (e.g. `apx.ANN_RET >= 0.15`); once the panel has the column the original form works |
-| `E_RESERVED`, `E_NAMESPACE`, `E_NAME` | the name of a definition file is not acceptable | `user.<author>.NAME`; `apx.*` is reserved |
-| `E_DUP`, `E_HASH` | the same name and version with different content | `version` + 1 |
-| `APX_CHECK_*` | an error in a check definition (`E_EXPR`, `E_UNIT`, `E_PARAM`, `E_INTERVAL`, `E_WINDOWS`, `E_VARY`, `E_RESOURCE`, `E_CHECK_ATOM_PLACE` (a transform in the wrong place), `E_CHECK_LANG` (`with` written in the lowercase screen language), `E_RET_MIX`, `E_WITH_TYPE` (an item of `with` is not a condition; returns go inside `RETURNS(...)`), `E_WITH_TWICE` (one run changes the returns twice), `E_WITH_UNKNOWN` (no such transform; the closest name is given), `E_RET_UNIT` (the `RETURNS` expression is not a RATIO), `E_UNIVERSE_EMPTY` (the pool averages under 1 stock a day), `E_RES_LIMIT` (more than 2 pools or 2 return transforms in a round; the ones in use are listed), `E_DAYS_FIELD` (a run with a day transform reads a field that depends on the positions), `E_OUTPUT`, `E_PASS`... with the prefix `APX_CHECK_`) | the answer carries the path (for instance `runs[1].interval`), the position and a suggestion |
 
 ---
 
-## 15. Not writable yet
+## 14. Not writable yet
 
 The features below are decided but cannot be written yet; plan rejects them. Once available they are written into the chapter they belong to.
 
@@ -2527,11 +2189,11 @@ The features below are decided but cannot be written yet; plan rejects them. Onc
 
 ---
 
-## 16. Appendix: complete examples
+## 15. Appendix: complete examples
 
 Each item is a complete set of arguments for `backtest` (item ids as in the example library `examples.json`). A few from each of the six classes.
 
-### 16.1 Stock pool (U)
+### 15.1 Stock pool (U)
 
 **U03  Traded every day for the past 20 days, with 20-day average volume above 500 lots**
 
@@ -2554,7 +2216,7 @@ Each item is a complete set of arguments for `backtest` (item ids as in the exam
  "universe": "CS_PCT(fund.mktcap) >= 0.7 && !(symbol in {\"2330\", \"2317\"})"}
 ```
 
-### 16.2 Ranking (R)
+### 15.2 Ranking (R)
 
 **R01  Compare stocks of similar size: ten market-cap groups, 20-day return inside each group**
 
@@ -2580,7 +2242,7 @@ Each item is a complete set of arguments for `backtest` (item ids as in the exam
 {"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
 ```
 
-### 16.3 Heat and flows (H)
+### 15.3 Heat and flows (H)
 
 **H04  Volume and price up three days in a row**
 
@@ -2600,7 +2262,7 @@ Each item is a complete set of arguments for `backtest` (item ids as in the exam
 {"formulas": ["GSUM(CORR_GROUP(foreign_net), WSUM(5, foreign_net))"]}
 ```
 
-### 16.4 Backtest (B)
+### 15.4 Backtest (B)
 
 **B03  Half invested while the equal-weighted market is below its 200-day average**
 
@@ -2633,30 +2295,7 @@ Each item is a complete set of arguments for `backtest` (item ids as in the exam
                "weight": "ROLL_MEAN(20, px.turnover)"}}
 ```
 
-### 16.5 Screening and checks (F)
-
-**F04  Beats the pool's equal-weight benchmark every year**
-
-```json
-{"formulas": ["RET(60, close)"],
- "screen_gate": "min(by_sum(year, r - m)) > 0"}
-```
-
-**F01  Annual return / maximum drawdown at least 1** (needs `user.local.ROMAD` of 11.4)
-
-```json
-{"formulas": ["RET(60, close)"],
- "screen_gate": "user.local.ROMAD >= 1"}
-```
-
-**F09  At least half of the return kept after a peer swap**
-
-```json
-{"formulas": ["RET(60, close)"],
- "checks": ["peer_swap"], "check_params": {"PEER_SWAP.keep_bp": 5000}}
-```
-
-### 16.6 Odd strategies (W)
+### 15.5 Odd strategies (W)
 
 **W08  The biggest losers of Monday, bought on Tuesday**
 
@@ -2677,8 +2316,8 @@ Each item is a complete set of arguments for `backtest` (item ids as in the exam
 {"formulas": ["ABS(SUB(RET(20, close), RATIO(GSUM(CORR_GROUP(1260, 126, 21, 3000, RWIN_PCT(12, revenue_m)), RET(20, close)), GSUM(CORR_GROUP(1260, 126, 21, 3000, RWIN_PCT(12, revenue_m)), MASK(VALID(RET(20, close)), 1:RATIO)))))"]}
 ```
 
-**R17  A 14-day RSI built by hand, lower first** (install `user.local.RSI` of 12.1 first)
+**R17  A 14-day RSI built by hand, lower first**
 
 ```json
-{"formulas": ["NEG(user.local.RSI(42, close))"]}
+{"formulas": ["NEG(RATIO(SMOOTH(42, 0.071429:RATIO, MAX2(DIFF(1, close), 0:PRICE)), ADD(SMOOTH(42, 0.071429:RATIO, MAX2(DIFF(1, close), 0:PRICE)), SMOOTH(42, 0.071429:RATIO, MAX2(NEG(DIFF(1, close)), 0:PRICE)))))"]}
 ```

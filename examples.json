@@ -1,6 +1,6 @@
 {
  "schema": "vql.examples.v1",
- "count": 147,
+ "count": 125,
  "items": [
   {
    "id": "U03",
@@ -43,8 +43,7 @@
     "formulas": [
      "RET(60, close)"
     ],
-    "universe": "!(industry in {17, 14})",
-    "common_only": true
+    "universe": "!(industry in {17, 14})"
    }
   },
   {
@@ -377,34 +376,9 @@
    "en": "A self-built 14-day RSI, lower ranks higher",
    "args": {
     "formulas": [
-     "NEG(user.local.RSI(42, close))"
+     "NEG(RATIO(SMOOTH(42, 0.071429:RATIO, MAX2(DIFF(1, close), 0:PRICE)), ADD(SMOOTH(42, 0.071429:RATIO, MAX2(DIFF(1, close), 0:PRICE)), SMOOTH(42, 0.071429:RATIO, MAX2(NEG(DIFF(1, close)), 0:PRICE)))))"
     ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.noun.v1",
-     "requires": "apx-std>=1.0",
-     "name": "user.local.RSI",
-     "version": 1,
-     "description": "Wilder RSI（α = 1/14）",
-     "inputs": [
-      {
-       "name": "x",
-       "unit": "PRICE"
-      }
-     ],
-     "params": [
-      {
-       "name": "k",
-       "default": 42,
-       "min": 0,
-       "max": 756
-      }
-     ],
-     "body": "RATIO(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), ADD(SMOOTH($k, 0.071429:RATIO, MAX2(DIFF(1, x), 0:PRICE)), SMOOTH($k, 0.071429:RATIO, MAX2(NEG(DIFF(1, x)), 0:PRICE))))",
-     "out_unit": "RATIO"
-    }
-   ]
+   }
   },
   {
    "id": "R18",
@@ -438,15 +412,12 @@
   },
   {
    "id": "R22",
-   "zh": "股價對 5 年均線的偏離，看它一年來的變化",
-   "en": "Price's deviation from its 5-year average, and how that deviation changed over a year",
+   "zh": "股價對 4 年均線的偏離，看它一年來的變化",
+   "en": "How the gap between the price and its 4-year average changed over one year",
    "args": {
     "formulas": [
-     "DIFF(250, RATIO(close, ROLL_MEAN(1260, close)))"
-    ],
-    "config": {
-     "lookback_div": 2
-    }
+     "DIFF(250, RATIO(close, ROLL_MEAN(1000, close)))"
+    ]
    }
   },
   {
@@ -556,34 +527,9 @@
    "en": "A self-built MACD histogram (12, 26, 9); larger as a share of price ranks higher",
    "args": {
     "formulas": [
-     "RATIO(user.local.MACD_HIST(78, close), close)"
+     "RATIO(SUB(SUB(SMOOTH(0, 0.153846:RATIO, close), SMOOTH(0, 0.074074:RATIO, close)), SMOOTH(78, 0.2:RATIO, SUB(SMOOTH(0, 0.153846:RATIO, close), SMOOTH(0, 0.074074:RATIO, close)))), close)"
     ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.noun.v1",
-     "requires": "apx-std>=1.0",
-     "name": "user.local.MACD_HIST",
-     "version": 1,
-     "description": "MACD 柱 = DIF − DIF 的 EMA9；DIF = EMA12 − EMA26（α = 2/13、2/27、0.2）；單位：價格",
-     "inputs": [
-      {
-       "name": "x",
-       "unit": "PRICE"
-      }
-     ],
-     "params": [
-      {
-       "name": "k",
-       "default": 78,
-       "min": 0,
-       "max": 756
-      }
-     ],
-     "body": "SUB(SUB(SMOOTH(0, 0.153846:RATIO, x), SMOOTH(0, 0.074074:RATIO, x)), SMOOTH($k, 0.2:RATIO, SUB(SMOOTH(0, 0.153846:RATIO, x), SMOOTH(0, 0.074074:RATIO, x))))",
-     "out_unit": "PRICE"
-    }
-   ]
+   }
   },
   {
    "id": "R34",
@@ -591,34 +537,9 @@
    "en": "A self-built 20-day Bollinger z (standard deviations from the middle band); lower ranks higher",
    "args": {
     "formulas": [
-     "NEG(user.local.BOLL_Z(20, close))"
+     "NEG(RATIO(SUB(close, ROLL_MEAN(20, close)), ROLL_STD(20, close)))"
     ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.noun.v1",
-     "requires": "apx-std>=1.0",
-     "name": "user.local.BOLL_Z",
-     "version": 1,
-     "description": "布林 Z = (x − n 日均) / n 日標準差（母體）；±2 = 布林上下緣；單位：倍數",
-     "inputs": [
-      {
-       "name": "x",
-       "unit": "PRICE"
-      }
-     ],
-     "params": [
-      {
-       "name": "n",
-       "default": 20,
-       "min": 2,
-       "max": 1260
-      }
-     ],
-     "body": "RATIO(SUB(x, ROLL_MEAN($n, x)), ROLL_STD($n, x))",
-     "out_unit": "RATIO"
-    }
-   ]
+   }
   },
   {
    "id": "R35",
@@ -626,48 +547,9 @@
    "en": "A self-built 9-day KD %K; lower ranks higher",
    "args": {
     "formulas": [
-     "NEG(user.local.KD_K(9, 27, high, low, close))"
+     "NEG(SMOOTH(27, 0.333333:RATIO, RATIO(SUB(close, ROLL_MIN(9, low)), SUB(ROLL_MAX(9, high), ROLL_MIN(9, low)))))"
     ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.noun.v1",
-     "requires": "apx-std>=1.0",
-     "name": "user.local.KD_K",
-     "version": 1,
-     "description": "KD 的 K：RSV = (c − n 日最低) / (n 日最高 − n 日最低)，K = RSV 的 1/3 平滑；0～1（×100 = 常見刻度）；D = SMOOTH(k, 0.333333:RATIO, K)",
-     "inputs": [
-      {
-       "name": "h",
-       "unit": "PRICE"
-      },
-      {
-       "name": "l",
-       "unit": "PRICE"
-      },
-      {
-       "name": "c",
-       "unit": "PRICE"
-      }
-     ],
-     "params": [
-      {
-       "name": "n",
-       "default": 9,
-       "min": 2,
-       "max": 252
-      },
-      {
-       "name": "k",
-       "default": 27,
-       "min": 0,
-       "max": 756
-      }
-     ],
-     "body": "SMOOTH($k, 0.333333:RATIO, RATIO(SUB(c, ROLL_MIN($n, l)), SUB(ROLL_MAX($n, h), ROLL_MIN($n, l))))",
-     "out_unit": "RATIO"
-    }
-   ]
+   }
   },
   {
    "id": "R36",
@@ -675,42 +557,9 @@
    "en": "A self-built 14-day ATR as a share of price; lower (calmer) ranks higher",
    "args": {
     "formulas": [
-     "NEG(RATIO(user.local.ATR(42, high, low, close), close))"
+     "NEG(RATIO(SMOOTH(42, 0.071429:RATIO, MAX2(SUB(high, low), MAX2(ABS(SUB(high, LAG(1, close))), ABS(SUB(low, LAG(1, close)))))), close))"
     ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.noun.v1",
-     "requires": "apx-std>=1.0",
-     "name": "user.local.ATR",
-     "version": 1,
-     "description": "Wilder ATR（α = 1/14）；真實區間 = max(h − l, |h − 昨收|, |l − 昨收|)；單位：價格",
-     "inputs": [
-      {
-       "name": "h",
-       "unit": "PRICE"
-      },
-      {
-       "name": "l",
-       "unit": "PRICE"
-      },
-      {
-       "name": "c",
-       "unit": "PRICE"
-      }
-     ],
-     "params": [
-      {
-       "name": "k",
-       "default": 42,
-       "min": 0,
-       "max": 756
-      }
-     ],
-     "body": "SMOOTH($k, 0.071429:RATIO, MAX2(SUB(h, l), MAX2(ABS(SUB(h, LAG(1, c))), ABS(SUB(l, LAG(1, c))))))",
-     "out_unit": "PRICE"
-    }
-   ]
+   }
   },
   {
    "id": "H01",
@@ -1459,269 +1308,17 @@
   },
   {
    "id": "B39",
-   "zh": "每次換股新買的檔數最多是持有檔數的三成",
-   "en": "Each rebalance buys new names up to 30% of the number of names held",
+   "zh": "持有 10 檔，每次換股最多新買 3 檔",
+   "en": "Hold 10 names, buy at most 3 new names at each rebalance",
    "args": {
     "formulas": [
      "RET(60, close)"
     ],
     "portfolio": {
      "max_positions": 10,
-     "rebalance_days": 21
-    },
-    "config": {
-     "max_turnover_bp": 3000
+     "rebalance_days": 21,
+     "max_new": 3
     }
-   }
-  },
-  {
-   "id": "F01",
-   "zh": "ROMAD（年化報酬 ÷ 最大回撤）至少 1 才收",
-   "en": "Keep only strategies with RoMaD (annual return / max drawdown) of at least 1",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "user.local.ROMAD >= 1"
-   },
-   "definitions": [
-    {
-     "schema": "apx.metric.v1",
-     "requires": "apx-std>=1.1",
-     "name": "user.local.ROMAD",
-     "version": 1,
-     "description": "年化報酬 ÷ 最大回撤",
-     "inputs": [],
-     "body": "apx.ANN_RET / apx.MAX_DD",
-     "unit": "",
-     "direction": "max",
-     "group": "mine"
-    }
-   ]
-  },
-  {
-   "id": "F02",
-   "zh": "月勝率至少六成",
-   "en": "Monthly win rate of at least 60%",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "apx.MONTH_WIN >= 0.6"
-   }
-  },
-  {
-   "id": "F03",
-   "zh": "最長水下天數（從前高跌下到回到前高的最長天數）不超過 250 天",
-   "en": "Longest time under water (from a peak back to that peak) at most 250 days",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "user.local.UNDERWATER <= 250"
-   },
-   "definitions": [
-    {
-     "schema": "apx.metric.v1",
-     "requires": "apx-std>=1.1",
-     "name": "user.local.UNDERWATER",
-     "version": 1,
-     "description": "最長水下天數",
-     "inputs": [],
-     "body": "streak(drawdown_nav(r) > 0)",
-     "unit": "days",
-     "direction": "min",
-     "group": "mine"
-    }
-   ]
-  },
-  {
-   "id": "F04",
-   "zh": "每一年都要贏等權大盤",
-   "en": "Beat the equal-weight market every single year",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "min(by_sum(year, r - m)) > 0"
-   }
-  },
-  {
-   "id": "F05",
-   "zh": "多頭和空頭市況下 Sharpe 都要大於 0.5",
-   "en": "Sharpe above 0.5 in both bull and bear markets",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "apx.SHARPE_BULL > 0.5 && apx.SHARPE_BEAR > 0.5"
-   }
-  },
-  {
-   "id": "F06",
-   "zh": "交易成本加倍後淨報酬仍然要是正的",
-   "en": "Net return still positive with trading costs doubled",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "cost_retest"
-    ],
-    "check_params": {
-     "COST_RETEST.mult": 2
-    }
-   }
-  },
-  {
-   "id": "F07",
-   "zh": "前後兩半期間的 IC 要同號",
-   "en": "IC with the same sign in both halves of the period",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "user.local.HALVES"
-    ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.check.v1",
-     "name": "user.local.HALVES",
-     "version": 1,
-     "description": "前後兩半 IC 同號",
-     "windows": {
-      "kind": "split",
-      "n": 2
-     },
-     "runs": [
-      {
-       "id": "seg",
-       "interval": "window.seg"
-      }
-     ],
-     "outputs": {
-      "seg_ic": "seg.ic_days > 0 ? seg.ic_x1e4 : 0",
-      "lo": "AMIN(seg_ic)",
-      "hi": "AMAX(seg_ic)"
-     },
-     "pass": "lo > 0 || hi < 0"
-    }
-   ]
-  },
-  {
-   "id": "F08",
-   "zh": "最差的一年報酬不能低於 −20%",
-   "en": "Worst year no lower than -20%",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "apx.RET_Y_MIN > -0.2"
-   }
-  },
-  {
-   "id": "F09",
-   "zh": "同類股替換後報酬至少保留五成",
-   "en": "Keep at least half the return after the peer-swap check",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "peer_swap"
-    ],
-    "check_params": {
-     "PEER_SWAP.keep_bp": 5000
-    }
-   }
-  },
-  {
-   "id": "F10",
-   "zh": "分 4 段，至少 3 段 IC 為正",
-   "en": "Four segments, IC positive in at least three",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "segments"
-    ],
-    "check_params": {
-     "SEGMENTS.n": 4,
-     "SEGMENTS.min_pos_bp": 7500
-    }
-   }
-  },
-  {
-   "id": "F11",
-   "zh": "近三年回測（2023 起）年化至少 10%",
-   "en": "Last three years (from 2023) at least 10% a year",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "backtest_from": "2023-01-01",
-    "screen_gate": "apx.ANN_RET >= 0.1"
-   }
-  },
-  {
-   "id": "F12",
-   "zh": "七成以上的年份要贏大盤指數（加權報酬指數）",
-   "en": "Beat the market index (the weighted total-return index) in at least 70% of the years",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "apx.YEARS_BEAT_B >= 0.7"
-   }
-  },
-  {
-   "id": "F13",
-   "zh": "對大盤指數的年化超額報酬至少 5%",
-   "en": "Annualized excess return over the market index of at least 5%",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "apx.EXCESS_B_ANN >= 0.05"
-   }
-  },
-  {
-   "id": "F14",
-   "zh": "任何一年的持有期都不能虧超過 15%",
-   "en": "No one-year holding period may lose more than 15%",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "apx.ROLL_RET_MIN > -0.15"
-   }
-  },
-  {
-   "id": "F15",
-   "zh": "Sharpe 大於 1，而且同類股替換後報酬保留 26% 以上（一條門檻）",
-   "en": "Sharpe above 1 and at least 26% of the return kept after same-group stock swaps (one threshold)",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "peer_swap"
-    ],
-    "screen_gate": "apx.SHARPE > 1 && check.PEER_SWAP.keep_ret_bp >= 2600"
-   }
-  },
-  {
-   "id": "F16",
-   "zh": "滾動半年的平均日報酬最差也要大於 0",
-   "en": "Even the worst rolling half-year average daily return must be above 0",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "screen_gate": "MIN(ROLL_MEAN(126, r)) > 0"
    }
   },
   {
@@ -1957,212 +1554,6 @@
      "FN_EP(eps, close)"
     ]
    }
-  },
-  {
-   "id": "P01",
-   "zh": "同類股替換後淨報酬至少保留六成才收",
-   "en": "Keep a strategy only if the peer swap keeps at least 60% of the net return",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "peer_swap"
-    ],
-    "screen_admit": "check.PEER_SWAP.keep_ret_bp >= 6000"
-   }
-  },
-  {
-   "id": "C01",
-   "zh": "最近一年（最後 252 個交易日）IC 也要為正",
-   "en": "IC must also be positive over the last year (last 252 trading days)",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "user.local.LAST_YEAR"
-    ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.check.v1",
-     "name": "user.local.LAST_YEAR",
-     "version": 1,
-     "description": "最後 252 個交易日 IC 為正",
-     "runs": [
-      {
-       "id": "late",
-       "interval": {
-        "begin": "env.n_days - 252",
-        "end": "env.n_days"
-       }
-      }
-     ],
-     "outputs": {
-      "late_ic": "late.ic_days > 0 ? late.ic_x1e4 : 0"
-     },
-     "pass": "late_ic > 0"
-    }
-   ]
-  },
-  {
-   "id": "C02",
-   "zh": "每週換股和每月換股都要賺錢",
-   "en": "Must make money with both weekly and monthly rebalancing",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "user.local.BOTH_FREQ"
-    ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.check.v1",
-     "name": "user.local.BOTH_FREQ",
-     "version": 1,
-     "description": "每 5 日與每 21 日換股的淨報酬都 > 0",
-     "runs": [
-      {
-       "id": "rb",
-       "vary": {
-        "rebalance_days": [
-         5,
-         21
-        ]
-       }
-      }
-     ],
-     "outputs": {
-      "worst": "AMIN(rb.net_ret_1e6)"
-     },
-     "pass": "worst > 0"
-    }
-   ]
-  },
-  {
-   "id": "C03",
-   "zh": "只在隨機一半的股票裡選、成本又變三倍，還要賺錢",
-   "en": "Still profitable on a random half of the stocks with costs tripled",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "user.local.HALF_X3"
-    ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.check.v1",
-     "name": "user.local.HALF_X3",
-     "version": 1,
-     "description": "隨機一半股票、單邊成本 ×3 的淨報酬 > 0",
-     "runs": [
-      {
-       "id": "h",
-       "universe": "universe.random_half",
-       "cost_bp": "prog.cost_bp * 3"
-      }
-     ],
-     "outputs": {
-      "r": "h.net_ret_1e6"
-     },
-     "pass": "r > 0"
-    }
-   ]
-  },
-  {
-   "id": "C04",
-   "zh": "只持有 10 檔時也要賺錢，而且最大跌幅不超過 40%",
-   "en": "Profitable with only 10 holdings, max drawdown at most 40%",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "user.local.TEN"
-    ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.check.v1",
-     "name": "user.local.TEN",
-     "version": 1,
-     "description": "只持有 10 檔的淨報酬 > 0、最大回撤 ≤ $max_dd_bp",
-     "params": [
-      {
-       "name": "max_dd_bp",
-       "default": 4000,
-       "min": 0,
-       "max": 10000
-      }
-     ],
-     "runs": [
-      {
-       "id": "n10",
-       "max_positions": "10"
-      }
-     ],
-     "outputs": {
-      "r": "n10.net_ret_1e6",
-      "dd_bp": "n10.max_dd_1e6 / 100"
-     },
-     "pass": "r > 0 && dd_bp <= $max_dd_bp"
-    }
-   ]
-  },
-  {
-   "id": "C05",
-   "zh": "前後兩半各自用樣本內挑做多門檻、樣本外驗證，兩段都要賺",
-   "en": "Pick the long threshold in-sample and confirm out-of-sample; both windows must make money",
-   "args": {
-    "formulas": [
-     "RET(60, close)"
-    ],
-    "checks": [
-     "user.local.WF2"
-    ]
-   },
-   "definitions": [
-    {
-     "schema": "apx.check.v1",
-     "name": "user.local.WF2",
-     "version": 1,
-     "description": "滾動兩段：IS 挑 p_long、OOS 淨報酬都 > 0",
-     "windows": {
-      "kind": "rolling",
-      "is_days": 504,
-      "oos_days": 252,
-      "max": 2
-     },
-     "runs": [
-      {
-       "id": "is",
-       "interval": "window.is",
-       "vary": {
-        "p_long": [
-         170,
-         180,
-         190
-        ]
-       }
-      },
-      {
-       "id": "oos",
-       "interval": "window.oos",
-       "p_long": "WINNER(is, net_ret_1e6, p_long)"
-      }
-     ],
-     "outputs": {
-      "oos_ret": "oos.net_ret_1e6",
-      "ok": "ALL(oos_ret > 0)"
-     },
-     "pass": "n_windows >= 2 && ok == 1"
-    }
-   ]
   },
   {
    "id": "U51",
