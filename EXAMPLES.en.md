@@ -14,7 +14,7 @@ Find examples by job:
 **S01　Backtest these three ideas together, one result each**
 
 ```json
-{"formulas": ["RET_SKIP(252, 21, close)", "NEG(RVOL(60, close))", "FN_EP(eps, close)"]}
+{"formulas": ["RET_SKIP(252, 21, close)", "NEG(RVOL(60, close))", "FN_EP(eps, raw.close)"]}
 ```
 
 ## Stock pool
@@ -118,13 +118,13 @@ Find examples by job:
 **U23　5-day average rising, volume above 1,000 lots, gross margin up two quarters in a row, P/E below 20 (each condition named)**
 
 ```json
-{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "liquid": "volume / 1000 > $vol_lots", "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))", "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"}, "universe": "$ma_up && $liquid && $gm_up && $pe_ok"}
+{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "liquid": "volume / 1000 > $vol_lots", "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))", "pe_ok": "FN_EP(eps, raw.close) > 1 / $pe_max"}, "universe": "$ma_up && $liquid && $gm_up && $pe_ok"}
 ```
 
 **U24　Pick a stock when at least three of these four hold: 5-day average rising, above the 60-day average, volume above 1,000 lots, P/E below 20**
 
 ```json
-{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "above_ma60": "close > ROLL_MEAN(60, close)", "liquid": "volume / 1000 > $vol_lots", "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"}, "universe": "($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) + ($pe_ok ? 1 : 0) >= 3"}
+{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "above_ma60": "close > ROLL_MEAN(60, close)", "liquid": "volume / 1000 > $vol_lots", "pe_ok": "FN_EP(eps, raw.close) > 1 / $pe_max"}, "universe": "($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) + ($pe_ok ? 1 : 0) >= 3"}
 ```
 
 **U51　Only on the day the close's z-score just breaks above 1.5 standard deviations**
@@ -234,7 +234,7 @@ Find examples by job:
 **R15　Value, quality and momentum equally weighted (earnings yield, ROE, 12-month momentum)**
 
 ```json
-{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
+{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, raw.close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
 ```
 
 **R17　A self-built 14-day RSI, lower ranks higher**
@@ -258,7 +258,7 @@ Find examples by job:
 **R21　Low P/E, compared only within the same industry**
 
 ```json
-{"formulas": ["CS_REL_PARENT(1, FN_EP(eps, close))"]}
+{"formulas": ["CS_REL_PARENT(1, FN_EP(eps, raw.close))"]}
 ```
 
 **R22　How the gap between the price and its 4-year average changed over one year**
@@ -698,7 +698,7 @@ Find examples by job:
 **W09　The lowest-priced stock in each industry**
 
 ```json
-{"formulas": ["MASK(close <= GMIN(1, close), NEG(close))"]}
+{"formulas": ["MASK(raw.close <= GMIN(1, raw.close), NEG(raw.close))"]}
 ```
 
 **W10　Stocks whose market-cap rank swings the most (60-day std of the market-cap percentile)**
@@ -722,7 +722,7 @@ Find examples by job:
 **W13　Largest gap between price rank and market-cap rank within the industry**
 
 ```json
-{"formulas": ["ABS(SUB(CS_PEER_RANK(1, close), CS_PEER_RANK(1, fund.mktcap)))"]}
+{"formulas": ["ABS(SUB(CS_PEER_RANK(1, raw.close), CS_PEER_RANK(1, fund.mktcap)))"]}
 ```
 
 **W14　Group by monthly-revenue-growth correlation, compare 20-day returns within each group, the largest gap from the group average first**
@@ -752,7 +752,7 @@ Find examples by job:
 **W18　Among stocks priced above their industry median, the largest 20-day return above the industry median**
 
 ```json
-{"formulas": ["MASK(close > GQUANT(50, 1, close), RET(20, close) - GQUANT(50, 1, RET(20, close)))"]}
+{"formulas": ["MASK(raw.close > GQUANT(50, 1, raw.close), RET(20, close) - GQUANT(50, 1, RET(20, close)))"]}
 ```
 
 **W19　Taking a new 60-day high as the entry, the close furthest above the average close since entry**

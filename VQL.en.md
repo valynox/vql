@@ -129,8 +129,8 @@ Two things to note:
 | Written | Read as |
 |---|---|
 | `0.5:RATIO`, `20:DAYS`, `1:COUNT`, `0:PRICE` | constants with an explicit unit |
-| `close > 100` | a number without a unit takes the unit of the other side (here `100:PRICE`) |
-| `REG_SLOPE(20, close, 100)`, `CLIP(close, 10, 100)` | inputs of one group (add and subtract, comparisons, `MAX2` / `MIN2`, `FILL`, the two branches of `?:`, y and x of `REG_*`, the X inputs of one reserved function) are the same kind of quantity: a constant without a unit takes the unit of the one that has it (PRICE here). Atoms and reserved functions follow the same rule |
+| `raw.close > 100` | a number without a unit takes the unit of the other side (here `100:PRICE`) |
+| `REG_SLOPE(20, close, 100)`, `CLIP(raw.close, 10, 100)` | inputs of one group (add and subtract, comparisons, `MAX2` / `MIN2`, `FILL`, the two branches of `?:`, y and x of `REG_*`, the X inputs of one reserved function) are the same kind of quantity: a constant without a unit takes the unit of the one that has it (PRICE here). Atoms and reserved functions follow the same rule |
 | `FILL(MASK(r, close), MASK(NOT(r), 0))`, `close + LAG(1, 5)` | the same holds for a constant inside an atom whose output has its input's unit (the value of `MASK`, `LAG`, `NEG`, `ROLL_*`, the value of `SCANSUM` ...): `0` and `5` are PRICE here |
 | `close / LAG(20, close) > 1.1` | the left side is RATIO, so `1.1` is `1.1:RATIO` |
 | `MUL(x, 2)`, `RATIO(x, 3)` | a bare multiplier or divisor with no other side to follow is RATIO (a unitless factor) |
@@ -293,7 +293,7 @@ A part of a strategy (a `backtest` request) that something outside must point at
     "ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))",
     "liquid": "volume / 1000 > $vol_lots",
     "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))",
-    "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"
+    "pe_ok": "FN_EP(eps, raw.close) > 1 / $pe_max"
   },
   "universe": "$ma_up && $liquid && $gm_up && $pe_ok",
   "formulas": ["RET(20, close)"],
@@ -582,8 +582,8 @@ Common rules:
 
 | Signature | Layer | Params | Units | Invalid and warm-up | Meaning | Example |
 |---|---|---|---|---|---|---|
-| column key (`LEAF`) | D | — | the column's unit | no value in that cell -> invalid | the column's value that day | `NEG(close)` |
-| number (`CONST`) | A | fits 32 bits after scaling | declared unit | always valid | a constant | `MASK(close > 10, RET(20, close))` |
+| column key (`LEAF`) | D | — | the column's unit | no value in that cell -> invalid | the column's value that day | `NEG(raw.close)` |
+| number (`CONST`) | A | fits 32 bits after scaling | declared unit | always valid | a constant | `MASK(raw.close > 10, RET(20, close))` |
 | large number (`CONSTE`) | A | 7 significant digits x 10^0..12 | declared unit | always valid | a constant that does not fit 32 bits; just write the number, it is chosen automatically | `MASK(fund.mktcap > 5e9, RET(20, close))` |
 
 `LEAF`, `CONST`, `CONSTE` cannot be written as calls; write the column name or the number.
@@ -598,7 +598,7 @@ Common rules:
 | `RATIO(a, b)` (`DIV`) | A | — | see 3.3 | b = 0 -> invalid | a / b, floored | `RATIO(low, close)` |
 | `MULDIV(K, a, b)` | A | K 1..1,000,000,000 | same as `RATIO(a, b)` | b = 0 or result leaves i64 -> invalid | K x a / b, 128-bit product, floored once; K x a never overflows (`RATIO(MUL(K:COUNT, a), b)` is invalid where K x a leaves i64 and equal everywhere else) | `MULDIV(4, net_income, equity)` |
 | `NEG(a)` | A | — | X -> same | i64 minimum -> invalid | -a | `NEG(RVOL(60, close))` |
-| `ABS(a)` | A | — | X -> same | | absolute value | `ABS(SUB(CS_PEER_RANK(1, close), CS_PEER_RANK(1, fund.mktcap)))` |
+| `ABS(a)` | A | — | X -> same | | absolute value | `ABS(SUB(CS_PEER_RANK(1, raw.close), CS_PEER_RANK(1, fund.mktcap)))` |
 | `SQRT(a)` | A | — | RATIO -> RATIO; PRICE / PCT / INDEX -> RATIO; QTY / AMOUNT / COUNT / DAYS -> RATIO (expanded at text level) | a < 0 -> invalid | floor of the square root (fixed point); the output is a unitless number | `SQRT(fund.mktcap)` |
 | `LOG(a)` | A | — | X -> RATIO | a <= 0 -> invalid | natural logarithm | `LOG(MUL(MUL(RET(20, close), RET(20, close)), VOL_RATIO(20, volume)))` |
 | `EXP(a)` | A | — | RATIO -> RATIO | leaves i64 -> invalid | e to the power a | `EXP(NEG(RVOL(60, close)))` |
@@ -737,7 +737,7 @@ A group can be given in three ways, all with the same membership rule:
 | `GCOUNT(L, x)` | A | L 0..4 | anything (BOOL, CODE included) -> COUNT | | number of members in the group | `RATIO(GRANK(1, RET(20, close)), GCOUNT(1, RET(20, close)))` |
 | `GRANK(L, x)` | A | L 0..4 | X -> COUNT | fewer than 2 members -> invalid | mid-rank inside the group: 2 x (number smaller) + (number equal) - 1 | `GRANK(1, RET(20, close))` |
 | `GMAX(L, x)` | A | L 0..4 | X -> same (no BOOL) | a single member counts | maximum of the group | `RATIO(RET(20, close), GMAX(1, RET(20, close)))` |
-| `GMIN(L, x)` | A | L 0..4 | X -> same (no BOOL) | a single member counts | minimum of the group | `MASK(close <= GMIN(1, close), NEG(close))` |
+| `GMIN(L, x)` | A | L 0..4 | X -> same (no BOOL) | a single member counts | minimum of the group | `MASK(raw.close <= GMIN(1, raw.close), NEG(raw.close))` |
 | `GSTD(L, x)` | A | L 0..4 | X -> same (no BOOL) | fewer than 2 members -> invalid; all members equal -> 0 (valid) | population standard deviation of the group: mean = floor(sum / n), (x - mean) shifted right until the sum of squares fits 64 bits, square root, shifted back (same arithmetic as `ROLL_STD`) | `RATIO(SUB(RET(20, close), XL_PARENT(1, RET(20, close))), GSTD(1, RET(20, close)))` |
 | `GSUM_BY(k, x)` | A | — | (key, X) -> unit of x; (key, BOOL) -> COUNT | key or x invalid -> in no group | sum over the members with the same key | `RATIO(volume, GSUM(close > open, volume))` |
 | `GCOUNT_BY(k, x)` | A | — | (key, anything) -> COUNT | | number of members with the same key | `RATIO(GRANK(CS_QCUT(10, fund.mktcap), RET(20, close)), GCOUNT(CS_QCUT(10, fund.mktcap), RET(20, close)))` |
@@ -748,13 +748,13 @@ A group can be given in three ways, all with the same membership rule:
 | `GMEAN_BY(k, x)` | A | — | (key, X) -> unit of x | a single member counts | mean among the members with the same key (128-bit sum, then divide: valid even when the sum leaves i64). k as in `GSUM`: an integer without a unit = level (0 whole market, 1..4), anything else = group key. `XL_PARENT(L, x)`, `GMEAN(L, x)` and `GMEAN_BY(L, x)` give the same tree | `SUB(RET(20, close), GMEAN_BY(1, RET(20, close)))` |
 | `GWMEAN_BY(k, w, x)` | A | — | (key, any numeric, X) -> unit of x | a member needs w valid and > 0; a single member counts | the w-weighted mean of x among the members with the same key: the weights keep 20 bits (sw = max(0, bitlen(max w) - 20)) and x shifts right by sx = max(0, bitlen(max|x|) + 20 + bitlen(n) - 62) so both sums fit i64; value = floor(sum((w>>sw)(x>>sx)) / sum(w>>sw)) * 2^sx, so a member always has a value. k as in `GSUM`: an integer without a unit = level (0 whole market, 1..4), anything else = group key. `GWMEAN(L, w, x)`, `GWMEAN_BY(PARENT_ID(L), w, x)` and `GWMEAN_BY(L, w, x)` give the same tree | `GWMEAN_BY(CS_QCUT(5, fund.mktcap), fund.mktcap, RET(20, close))` |
 | `ORD(k, x)` | A | — | (key, X) -> COUNT | non-members invalid (members as in `GRANK_BY`); a one-member group gives 0 | the **exact position** of x among the members with the same key: from 0 = largest, every group exactly 0..n-1. Equal values are broken by a fixed shuffle (the same rule as the stock picking ranks, never by ticker order); k as in `GSUM`: a unitless integer = level (`0` whole market, `1` industry, ...), anything else = group key | `ORD(1, x) == 0` = each industry's top one; for the top N use the reserved functions `GTOP(N, first, x)`, `CS_TOPK(k, x)` (5.2) |
-| `GQUANT(q, first, x)` | A | q 0..100; `first` as in `GSUM`: an integer without a unit = level 0..4, anything else = group key | (key, X) -> unit of x (no BOOL) | one member = that member | the floor(q x (n - 1) / 100)-th smallest x among the group's members (as `WQUANT`); 50 = median, 0 = `GMIN`, 100 = `GMAX` | `close > GQUANT(50, 1, close)` |
+| `GQUANT(q, first, x)` | A | q 0..100; `first` as in `GSUM`: an integer without a unit = level 0..4, anything else = group key | (key, X) -> unit of x (no BOOL) | one member = that member | the floor(q x (n - 1) / 100)-th smallest x among the group's members (as `WQUANT`); 50 = median, 0 = `GMIN`, 100 = `GMAX` | `raw.close > GQUANT(50, 1, raw.close)` |
 | `GRESID(k, x, z)` | A | — | (key, X, any numeric) -> unit of x | non-members invalid (members: k, x, z all valid); a group of one -> 0; x minus the group mean outside i64 -> the whole group invalid | least-squares residual of x on [1, z] among the members of the same group (128-bit sums for the means, rounded once). k as in `GSUM`: an integer without a unit = level (`0` whole market, `1` industry, ...), anything else = group key | `GRESID(1, RET(20, close), LOG(fund.mktcap))` = size-neutral inside each industry |
 | `PARENT_ID(L)` | D | L 1..4 | -> CODE | no parent at level L -> invalid | the id of the level-L parent; a group key only | `RATIO(volume, GSUM(PARENT_ID(1), volume))` |
 | `GSUM_ALL(L, x)` | A | L 0..4 | X -> same; BOOL -> COUNT | no member in the group that day -> the whole group invalid; sum leaves i64 -> the whole group invalid | members = every stock with x valid that day (the stock pool is not applied); the result is written to every cell of the group, including cells where x is invalid, outside the pool, or halted. With L = 0 every stock gets the same value | `SUB(RET(20, close), RATIO(GSUM_ALL(0, RET(20, close)), GCOUNT_ALL(0, RET(20, close))))` |
 | `GCOUNT_ALL(L, x)` | A | L 0..4 | anything -> COUNT | no member -> invalid (not 0) | the member count of `GSUM_ALL` | `MASK(RATIO(GSUM_ALL(1, close > ROLL_MEAN(60, close)), GCOUNT_ALL(1, close)) > 0.5, RET(20, close))` |
 | `CS_PEER_RANK(L, x)` | R | L 1..4 | X -> RATIO 0..1 | fewer than 2 members -> invalid | percentile inside the group | `CS_PEER_RANK(1, RET(20, close))` |
-| `CS_PEER_Z(L, x)` | A | L 1..4 | X -> RATIO | | z-score inside the group (= `GZ(L, x)`) | `CS_PEER_Z(1, FN_EP(eps, close))` |
+| `CS_PEER_Z(L, x)` | A | L 1..4 | X -> RATIO | | z-score inside the group (= `GZ(L, x)`) | `CS_PEER_Z(1, FN_EP(eps, raw.close))` |
 | `CS_REL_PARENT(L, x)` | R | L 1..4 | X -> same | | x - the mean of the group's members | `CS_REL_PARENT(1, RET(20, close))` |
 | `XL_PARENT(L, x)` | A | L 1..4 | X -> same | | the mean of the group's members; every member gets the same value; = `GMEAN_BY(PARENT_ID(L), x)`, both spellings give the same tree | `RATIO(volume, XL_PARENT(1, volume))` |
 | `GWMEAN(L, w, x)` | R | L 1..4 | (any numeric, X) -> unit of x | a member needs w > 0 | the w-weighted mean of x among the group's members (industry cap-weighted return); = `GWMEAN_BY(PARENT_ID(L), w, x)`, the same tree; a first argument of 0 or a group key gives `GWMEAN_BY` | `GWMEAN(1, fund.mktcap, RET(20, close))` |
@@ -776,7 +776,7 @@ Common combinations:
 
 - CODE (code columns, `PARENT_ID`) is only a group key: no arithmetic, and it cannot be a whole formula.
 - Write the industry key as `industry` (accepted in conditions and score formulas; the same grouping as `1` and `PARENT_ID(1)`).
-- Example: price above the industry median = `close > GQUANT(50, 1, close)` (`1` is the industry level; `industry` and `PARENT_ID(1)` are the same). How far above the median (not pulled by outliers, steadier than "minus the mean") = `RET(20, close) - GQUANT(50, 1, RET(20, close))`; the median of each market-cap decile `GQUANT(50, CS_QCUT(10, fund.mktcap), x)`; the whole-market median `GQUANT(50, 0, x)`.
+- Example: price above the industry median = `raw.close > GQUANT(50, 1, raw.close)` (`1` is the industry level; `industry` and `PARENT_ID(1)` are the same). How far above the median (not pulled by outliers, steadier than "minus the mean") = `RET(20, close) - GQUANT(50, 1, RET(20, close))`; the median of each market-cap decile `GQUANT(50, CS_QCUT(10, fund.mktcap), x)`; the whole-market median `GQUANT(50, 0, x)`.
 - The percentile inside a group is 1 for the best stock of every group, so as a whole score it ties massively; rank by "how far above the group mean". When a percentile inside a group is wanted (e.g. `GPCT(g, x)`, inside the industry `CS_PEER_RANK(1, x)`), give `portfolio.tie_by` with the value being ranked (e.g. `"tie_by": "x"`) so ties are ordered by it.
 
 ### 4.9 Events
@@ -1048,7 +1048,7 @@ Both `NAME` and `apx.NAME` are accepted. They expand to the atoms on the right, 
 - "Start of month" is `MDAY() < LAG(1, MDAY())` (today's day number is smaller than the previous trading day's). It assumes adjacent trading days are less than 28 calendar days apart.
 - Return of the previous calendar month = `PREV_MONTH_RET(close)`; listed for 2 years = `LISTED_TDAYS() >= 500`; the highest price since listing = the `LISTED_DAYS` example.
 - `MKT_MEAN`, `EW_INDEX`, `MKT_SHARE`, `MKT_COUNT`, `BASKET_MEAN`, `MONTH_START`, `QUARTER_START`, `YEAR_START` and `EVERY` give the same value for every stock, so they can go straight into `exposure` and `rebalance_when` (chapter 9). `EVERY(n, k)` counts from the panel's first day and ignores warm-up; `apx.EVERY(n)` (one argument) = every n days after warm-up = `rebalance_days=n`.
-- Inputs marked X in one function are the same kind of quantity: a constant without a unit takes the unit of the one that has it (in `CLIP(close, 10, 100)`, 10 and 100 are PRICE; the same rule as for atoms, section 2.3). The first argument of `GMEAN` and `GDEMEAN` works as in `GSUM`: an integer without a unit = level (0 whole market, 1..4), anything else = group key. An input can be declared "X, COUNT turned into RATIO" (the x of `GMEAN` today): a COUNT input is replaced by `RATIO(x, 1:COUNT)` before expansion, and that expansion is printed as written.
+- Inputs marked X in one function are the same kind of quantity: a constant without a unit takes the unit of the one that has it (in `CLIP(raw.close, 10, 100)`, 10 and 100 are PRICE; the same rule as for atoms, section 2.3). The first argument of `GMEAN` and `GDEMEAN` works as in `GSUM`: an integer without a unit = level (0 whole market, 1..4), anything else = group key. An input can be declared "X, COUNT turned into RATIO" (the x of `GMEAN` today): a COUNT input is replaced by `RATIO(x, 1:COUNT)` before expansion, and that expansion is printed as written.
 - `EW_INDEX` measured on a synthetic panel (300 days, 13 months): maximum relative error against a double-precision reference (monthly equal weight, held within the month) 2.3e-5.
 - `SQRT` on integer units is also a text-level expansion: for QTY / COUNT / DAYS, `SQRT(n)` = `SQRT(RATIO(n, 1:same unit))`; for AMOUNT, `SQRT(a)` = `MUL(1000, SQRT(RATIO(a, 1000000:AMOUNT)))` (three decimals).
 
@@ -1285,7 +1285,8 @@ Key points:
 - The publication day of a carried column (statements, monthly revenue) = the day its value changes, `EV_CHANGE(column)`. For windows counted in periods use `RWIN_...` (section 4.6) rather than guessing a number of days.
 - Sum event columns (`dps`) with `FN_DY` or `WSUM`; summing a carried column over N days counts the same figure many times.
 - Market-level columns have the same value for every stock; they are used only where a formula names them.
-- `eps` is the average single-quarter EPS of the last four quarters, so `FN_EP(eps, close)` = the inverse of the trailing P/E.
+- `eps` is the average single-quarter EPS of the last four quarters, so `FN_EP(eps, raw.close)` = the inverse of the trailing P/E.
+- Returns, moving averages and the distance from a high use the adjusted `close`; an amount per share, a comparison with earnings or book value per share, or which stock is priced higher uses the day's exchange close `raw.close`. Adjusted prices are moved back for later dividends, splits and reverse splits, so they are not the price seen that day.
 
 ### 7.4 Derived data: financial ratios from data columns
 
@@ -1293,9 +1294,9 @@ These 5 are data: financial ratios derived by dividing data columns, so they are
 
 | Signature | Params | Units | Invalid and warm-up | In plain words | Example |
 |---|---|---|---|---|---|
-| `FN_EP(a, b)` | — | (PRICE, PRICE) -> RATIO | b <= 0 -> invalid; a must be a per-share value | earnings yield, the inverse of P/E: 4 x earnings per share / price (quarter to year) | `FN_EP(eps, close)` |
-| `FN_BP(a, b)` | — | (PRICE, PRICE) -> RATIO | a <= 0 or b <= 0 -> invalid; a must be a per-share value | the inverse of P/B: book value per share / price | `FN_BP(FN_PS(equity, shares), close)` |
-| `FN_PS(a, b)` | — | (AMOUNT, QTY) -> PRICE | b <= 0 -> invalid | per-share value: total / shares | `FN_BP(FN_PS(equity, shares), close)` |
+| `FN_EP(a, b)` | — | (PRICE, PRICE) -> RATIO | b <= 0 -> invalid; a must be a per-share value | earnings yield, the inverse of P/E: 4 x earnings per share / price (quarter to year) | `FN_EP(eps, raw.close)` |
+| `FN_BP(a, b)` | — | (PRICE, PRICE) -> RATIO | a <= 0 or b <= 0 -> invalid; a must be a per-share value | the inverse of P/B: book value per share / price | `FN_BP(FN_PS(equity, shares), raw.close)` |
+| `FN_PS(a, b)` | — | (AMOUNT, QTY) -> PRICE | b <= 0 -> invalid | per-share value: total / shares | `FN_BP(FN_PS(equity, shares), raw.close)` |
 | `FN_ROE(a, b)` | — | (X, X) same unit -> RATIO (net income and equity are AMOUNT) | b <= 0 -> invalid | return on equity: 4 x net income / equity (quarter to year) | `FN_ROE(net_income, equity)` |
 | `FN_ACCRUAL(N, a, b)` | N 1..252 | (X, X) same unit -> RATIO | b <= 0 -> invalid; warm-up N | accrual ratio: a = accruals, b = assets, 4 x a / the mean of today's assets and the assets N days ago; N is trading days, quarterly and monthly data by period (see the example, section 4.6) | `NEG(MULDIV(8, SUB(net_income, fund.cfo), ADD(assets, RWIN_LAG(4, assets))))` |
 
@@ -2239,7 +2240,7 @@ Each item is a complete set of arguments for `backtest` (item ids as in the exam
 **R15  Value, quality and momentum, three factors ranked with equal weight**
 
 ```json
-{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
+{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, raw.close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
 ```
 
 ### 15.3 Heat and flows (H)

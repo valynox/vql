@@ -129,8 +129,8 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
 | 寫法 | 讀成 |
 |---|---|
 | `0.5:RATIO`、`20:DAYS`、`1:COUNT`、`0:PRICE` | 明寫單位的常數 |
-| `close > 100` | 沒寫單位的數字照另一邊的單位讀（這裡是 `100:PRICE`） |
-| `REG_SLOPE(20, close, 100)`、`CLIP(close, 10, 100)` | 同一組輸入（加減、比大小、`MAX2`／`MIN2`、`FILL`、`?:` 的兩支、`REG_*` 的 y 與 x、保留函數同一列的 X 輸入）是同一種量：沒寫單位的常數跟有單位的那個（這裡都是 PRICE）。原子跟保留函數同一條 |
+| `raw.close > 100` | 沒寫單位的數字照另一邊的單位讀（這裡是 `100:PRICE`） |
+| `REG_SLOPE(20, close, 100)`、`CLIP(raw.close, 10, 100)` | 同一組輸入（加減、比大小、`MAX2`／`MIN2`、`FILL`、`?:` 的兩支、`REG_*` 的 y 與 x、保留函數同一列的 X 輸入）是同一種量：沒寫單位的常數跟有單位的那個（這裡都是 PRICE）。原子跟保留函數同一條 |
 | `FILL(MASK(r, close), MASK(NOT(r), 0))`、`close + LAG(1, 5)` | 常數包在輸出跟輸入同單位的原子裡（`MASK` 的值、`LAG`、`NEG`、`ROLL_*`、`SCANSUM` 的值…）也一樣跟（這裡 `0`、`5` 是 PRICE） |
 | `close / LAG(20, close) > 1.1` | 左邊是 RATIO，`1.1` 讀成 `1.1:RATIO` |
 | `MUL(x, 2)`、`RATIO(x, 3)` | 乘除的常數沒有另一邊可照時讀成 RATIO（不帶單位的倍數） |
@@ -293,7 +293,7 @@ Valynox Quant Language（VQL）是 ValTicker 的策略語言。作者是 AI，�
     "ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))",
     "liquid": "volume / 1000 > $vol_lots",
     "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))",
-    "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"
+    "pe_ok": "FN_EP(eps, raw.close) > 1 / $pe_max"
   },
   "universe": "$ma_up && $liquid && $gm_up && $pe_ok",
   "formulas": ["RET(20, close)"],
@@ -582,8 +582,8 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 
 | 簽名 | 層 | 參數 | 單位 | 無效與暖機 | 意思 | 例子 |
 |---|---|---|---|---|---|---|
-| 欄鍵（`LEAF`） | 資 | — | 欄的單位 | 那一格沒值 → 無效 | 面板中該欄當天的值 | `NEG(close)` |
-| 數字（`CONST`） | 原 | 定點後放得進 32 位 | 宣告的單位 | 永遠有效 | 常數 | `MASK(close > 10, RET(20, close))` |
+| 欄鍵（`LEAF`） | 資 | — | 欄的單位 | 那一格沒值 → 無效 | 面板中該欄當天的值 | `NEG(raw.close)` |
+| 數字（`CONST`） | 原 | 定點後放得進 32 位 | 宣告的單位 | 永遠有效 | 常數 | `MASK(raw.close > 10, RET(20, close))` |
 | 大數字（`CONSTE`） | 原 | 7 位有效數字 × 10^0～12 | 宣告的單位 | 永遠有效 | 放不進 32 位的常數；直接寫數字，自動選用 | `MASK(fund.mktcap > 5e9, RET(20, close))` |
 
 `LEAF`、`CONST`、`CONSTE` 這三個名字不能當函數寫，直接寫欄名或數字。
@@ -598,7 +598,7 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `RATIO(a, b)`（`DIV`） | 原 | — | 見 3.3 | b = 0 → 無效 | a ÷ b，往下取整 | `RATIO(low, close)` |
 | `MULDIV(K, a, b)` | 原 | K 1..1,000,000,000 | 同 `RATIO(a, b)` | b = 0 或結果放不進 i64 → 無效 | K × a ÷ b，乘積 128 位、只取整一次；K × a 再大也不會溢位（`RATIO(MUL(K:COUNT, a), b)` 在 K × a 放不進 i64 時無效，其餘格兩者相同） | `MULDIV(4, net_income, equity)` |
 | `NEG(a)` | 原 | — | X → 同 | i64 最小值 → 無效 | −a | `NEG(RVOL(60, close))` |
-| `ABS(a)` | 原 | — | X → 同 | | 絕對值 | `ABS(SUB(CS_PEER_RANK(1, close), CS_PEER_RANK(1, fund.mktcap)))` |
+| `ABS(a)` | 原 | — | X → 同 | | 絕對值 | `ABS(SUB(CS_PEER_RANK(1, raw.close), CS_PEER_RANK(1, fund.mktcap)))` |
 | `SQRT(a)` | 原 | — | RATIO → RATIO；PRICE／PCT／INDEX → RATIO；QTY／AMOUNT／COUNT／DAYS → RATIO（文字層展開） | a < 0 → 無效 | ⌊√a⌋（定點）；輸出是不帶單位的數 | `SQRT(fund.mktcap)` |
 | `LOG(a)` | 原 | — | X → RATIO | a ≤ 0 → 無效 | 自然對數 | `LOG(MUL(MUL(RET(20, close), RET(20, close)), VOL_RATIO(20, volume)))` |
 | `EXP(a)` | 原 | — | RATIO → RATIO | 超出 i64 → 無效 | e 的 a 次方 | `EXP(NEG(RVOL(60, close)))` |
@@ -737,7 +737,7 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `GCOUNT(L, x)` | 原 | L 0..4 | 任何（含 BOOL、CODE）→ COUNT | | 同群成員數 | `RATIO(GRANK(1, RET(20, close)), GCOUNT(1, RET(20, close)))` |
 | `GRANK(L, x)` | 原 | L 0..4 | X → COUNT | 成員少於 2 檔 → 無效 | 同群裡的中位名次 2·比它小的個數＋同值個數−1 | `GRANK(1, RET(20, close))` |
 | `GMAX(L, x)` | 原 | L 0..4 | X → 同（不收 BOOL） | 成員 1 檔也算 | 同群最大值 | `RATIO(RET(20, close), GMAX(1, RET(20, close)))` |
-| `GMIN(L, x)` | 原 | L 0..4 | X → 同（不收 BOOL） | 成員 1 檔也算 | 同群最小值 | `MASK(close <= GMIN(1, close), NEG(close))` |
+| `GMIN(L, x)` | 原 | L 0..4 | X → 同（不收 BOOL） | 成員 1 檔也算 | 同群最小值 | `MASK(raw.close <= GMIN(1, raw.close), NEG(raw.close))` |
 | `GSTD(L, x)` | 原 | L 0..4 | X → 同（不收 BOOL） | 成員少於 2 檔 → 無效；全群同值 → 0（有效） | 同群母體標準差：均值 ⌊Σx ÷ n⌋，(x − 均值) 先右移到平方和放得進 64 位，開根號再左移回來（`ROLL_STD` 同一套） | `RATIO(SUB(RET(20, close), XL_PARENT(1, RET(20, close))), GSTD(1, RET(20, close)))` |
 | `GSUM_BY(k, x)` | 原 | — | (群鍵, X) → 同 x；(群鍵, BOOL) → COUNT | 群鍵或 x 無效 → 不進任何群 | 群鍵相同的成員的和 | `RATIO(volume, GSUM(close > open, volume))` |
 | `GCOUNT_BY(k, x)` | 原 | — | (群鍵, 任何) → COUNT | | 群鍵相同的成員數 | `RATIO(GRANK(CS_QCUT(10, fund.mktcap), RET(20, close)), GCOUNT(CS_QCUT(10, fund.mktcap), RET(20, close)))` |
@@ -748,13 +748,13 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 | `GMEAN_BY(k, x)` | 原 | — | (群鍵, X) → 同 x | 成員 1 檔也算 | 群鍵相同的成員的均值（128 位和再除，和超出 i64 也有值）。k 同 `GSUM` 的寫法：沒寫單位的整數＝層級（0 全市場、1..4），其餘＝群鍵。`XL_PARENT(L, x)`、`GMEAN(L, x)` 跟 `GMEAN_BY(L, x)` 同一棵樹 | `SUB(RET(20, close), GMEAN_BY(1, RET(20, close)))` |
 | `GWMEAN_BY(k, w, x)` | 原 | — | (群鍵, 任意數值, X) → 同 x | 成員要 w 有效且 > 0；成員 1 檔也算 | 群鍵相同的成員裡 x 的 w 加權均值：權重留 20 位（sw＝max(0, bitlen(max w) − 20)）、x 右移 sx＝max(0, bitlen(max|x|) + 20 + bitlen(n) − 62) 位讓兩個和放得進 i64，值＝⌊Σ(w≫sw)(x≫sx) ÷ Σ(w≫sw)⌋·2^sx，成員一定有值。k 同 `GSUM` 的寫法：沒寫單位的整數＝層級（0 全市場、1..4），其餘＝群鍵。`GWMEAN(L, w, x)`、`GWMEAN_BY(PARENT_ID(L), w, x)`、`GWMEAN_BY(L, w, x)` 同一棵樹 | `GWMEAN_BY(CS_QCUT(5, fund.mktcap), fund.mktcap, RET(20, close))` |
 | `ORD(k, x)` | 原 | — | (群鍵, X) → COUNT | 非成員無效（成員同 `GRANK_BY`）；群只有一檔＝0 | 群鍵相同的成員裡 x 的**精確名次**：0 起、0＝最大，每群剛好 0..n−1。同值照固定打散（跟選股名次同一套，不靠代號先後）；k 同 `GSUM` 的寫法：沒寫單位的整數＝層級（`0` 全市場、`1` 產業…），其餘＝群鍵 | `ORD(1, x) == 0`＝各產業第一名；前 N 名用保留函數 `GTOP(N, first, x)`、`CS_TOPK(k, x)`（5.2） |
-| `GQUANT(q, first, x)` | 原 | q 0..100；`first` 同 `GSUM`：沒帶單位的整數＝層級 0..4，其他＝群鍵 | (群鍵, X) → 同 x（不收 BOOL） | 成員 1 檔＝那一檔 | 同群成員的 x 由小到大第 ⌊q·(n−1)/100⌋ 個（同 `WQUANT`）；50＝中位數、0＝`GMIN`、100＝`GMAX` | `close > GQUANT(50, 1, close)` |
+| `GQUANT(q, first, x)` | 原 | q 0..100；`first` 同 `GSUM`：沒帶單位的整數＝層級 0..4，其他＝群鍵 | (群鍵, X) → 同 x（不收 BOOL） | 成員 1 檔＝那一檔 | 同群成員的 x 由小到大第 ⌊q·(n−1)/100⌋ 個（同 `WQUANT`）；50＝中位數、0＝`GMIN`、100＝`GMAX` | `raw.close > GQUANT(50, 1, raw.close)` |
 | `GRESID(k, x, z)` | 原 | — | (群鍵, X, 任意數值) → 同 x | 非成員無效（成員：k、x、z 都有效）；群只有一檔＝0；x − 群均值放不進 i64 → 整群無效 | 同群成員的 x 對 [1, z] 的最小平方殘差（均值的和 128 位，只取整一次）。k 同 `GSUM` 的寫法：沒寫單位的整數＝層級（`0` 全市場、`1` 產業…），其餘＝群鍵 | `GRESID(1, RET(20, close), LOG(fund.mktcap))`＝產業內去掉規模影響 |
 | `PARENT_ID(L)` | 資 | L 1..4 | → CODE | 沒有第 L 層歸屬 → 無效 | 第 L 層歸屬的編號，只能當群鍵 | `RATIO(volume, GSUM(PARENT_ID(1), volume))` |
 | `GSUM_ALL(L, x)` | 原 | L 0..4 | X → 同；BOOL → COUNT | 當天該群沒有成員 → 整群無效；和放不進 i64 → 整群無效 | 成員＝當天 x 有效的每一檔（不看選股範圍）；結果寫到群內每一格，含 x 無效、不在範圍、停牌的格。L = 0 時每檔同值 | `SUB(RET(20, close), RATIO(GSUM_ALL(0, RET(20, close)), GCOUNT_ALL(0, RET(20, close))))` |
 | `GCOUNT_ALL(L, x)` | 原 | L 0..4 | 任何 → COUNT | 沒有成員 → 無效（不給 0） | 同 `GSUM_ALL` 的成員數 | `MASK(RATIO(GSUM_ALL(1, close > ROLL_MEAN(60, close)), GCOUNT_ALL(1, close)) > 0.5, RET(20, close))` |
 | `CS_PEER_RANK(L, x)` | 保 | L 1..4 | X → RATIO 0..1 | 成員少於 2 檔 → 無效 | 同群裡的百分位 | `CS_PEER_RANK(1, RET(20, close))` |
-| `CS_PEER_Z(L, x)` | 原 | L 1..4 | X → RATIO | | 同群裡的 Z 分數（＝`GZ(L, x)`） | `CS_PEER_Z(1, FN_EP(eps, close))` |
+| `CS_PEER_Z(L, x)` | 原 | L 1..4 | X → RATIO | | 同群裡的 Z 分數（＝`GZ(L, x)`） | `CS_PEER_Z(1, FN_EP(eps, raw.close))` |
 | `CS_REL_PARENT(L, x)` | 保 | L 1..4 | X → 同 | | x − 同群成員均值 | `CS_REL_PARENT(1, RET(20, close))` |
 | `XL_PARENT(L, x)` | 原 | L 1..4 | X → 同 | | 同群成員均值，群裡每檔拿同一個值；＝`GMEAN_BY(PARENT_ID(L), x)`，兩種寫法同一棵樹 | `RATIO(volume, XL_PARENT(1, volume))` |
 | `GWMEAN(L, w, x)` | 保 | L 1..4 | (任意數值, X) → 同 x | 成員要 w > 0 | 同群成員裡 x 的 w 加權均值（產業市值加權報酬）；＝`GWMEAN_BY(PARENT_ID(L), w, x)`，同一棵樹；第一個引數寫 0 或群鍵就是 `GWMEAN_BY` | `GWMEAN(1, fund.mktcap, RET(20, close))` |
@@ -776,7 +776,7 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 
 - CODE（代碼欄、`PARENT_ID`）只能當群鍵，不能做數學，也不能當整條公式。
 - 產業群鍵直接寫 `industry`（條件與分數公式都收，跟寫 `1`、`PARENT_ID(1)` 同一套分群）。
-- 例：股價高於同產業中位數＝`close > GQUANT(50, 1, close)`（`1` 是產業層；寫 `industry`、`PARENT_ID(1)` 一樣）。比中位數高多少（不被極端值拉動，比「減平均」穩）＝`RET(20, close) - GQUANT(50, 1, RET(20, close))`；市值十組裡各組的中位數 `GQUANT(50, CS_QCUT(10, fund.mktcap), x)`；全市場的中位數 `GQUANT(50, 0, x)`。
+- 例：股價高於同產業中位數＝`raw.close > GQUANT(50, 1, raw.close)`（`1` 是產業層；寫 `industry`、`PARENT_ID(1)` 一樣）。比中位數高多少（不被極端值拉動，比「減平均」穩）＝`RET(20, close) - GQUANT(50, 1, RET(20, close))`；市值十組裡各組的中位數 `GQUANT(50, CS_QCUT(10, fund.mktcap), x)`；全市場的中位數 `GQUANT(50, 0, x)`。
 - 群內百分位每一群的第一名都是 1，當整條分數會大量並列；排名分數用「比同群平均高多少」。一定要用群內百分位（例 `GPCT(g, x)`、產業內百分位 `CS_PEER_RANK(1, x)`）時一起給 `portfolio.tie_by` 寫被排名的那個值（例 `"tie_by": "x"`），並列時照它分先後。
 
 ### 4.9 事件
@@ -1048,7 +1048,7 @@ BOOL 常數只收 0、1（BOOL 只存成立／不成立）：`2:BOOL`、`FILL(c,
 - 「月初」的判法：`MDAY() < LAG(1, MDAY())`（今天的日期數字比前一個交易日小）。前提是相鄰兩個交易日相差不到 28 個日曆日。
 - 上個日曆月的報酬＝`PREV_MONTH_RET(close)`；上市滿 2 年＝`LISTED_TDAYS() >= 500`；上市以來最高價＝`LISTED_DAYS` 那個例子。
 - `MKT_MEAN`、`EW_INDEX`、`MKT_SHARE`、`MKT_COUNT`、`BASKET_MEAN`、`MONTH_START`、`QUARTER_START`、`YEAR_START`、`EVERY` 的輸出每檔同值，可以直接放 `exposure`、`rebalance_when`（第 9 章）。`EVERY(n, k)` 從面板第一天起算、不看暖機；`apx.EVERY(n)`（一個引數）＝暖機後每 n 天＝`rebalance_days=n`。
-- 輸入寫 X 的同一列是同一種量：沒寫單位的常數跟著有單位的那個（`CLIP(close, 10, 100)` 的 10、100 是 PRICE；跟原子同一條規則，見 2.3）。`GMEAN`、`GDEMEAN` 的第一個引數同 `GSUM`：沒寫單位的整數＝層級（0 全市場、1..4），其餘＝群鍵。輸入可以宣告成「X，COUNT 先換 RATIO」（目前 `GMEAN` 的 x）：給 COUNT 時先換成 `RATIO(x, 1:COUNT)` 再代入，展開式照實印出來。
+- 輸入寫 X 的同一列是同一種量：沒寫單位的常數跟著有單位的那個（`CLIP(raw.close, 10, 100)` 的 10、100 是 PRICE；跟原子同一條規則，見 2.3）。`GMEAN`、`GDEMEAN` 的第一個引數同 `GSUM`：沒寫單位的整數＝層級（0 全市場、1..4），其餘＝群鍵。輸入可以宣告成「X，COUNT 先換 RATIO」（目前 `GMEAN` 的 x）：給 COUNT 時先換成 `RATIO(x, 1:COUNT)` 再代入，展開式照實印出來。
 - `EW_INDEX` 實測（合成面板 300 日、13 個月）：對雙精度參考（每月等權、月內買進持有）最大相對誤差 2.3e-5。
 - `SQRT` 收整數單位也是文字層展開：QTY／COUNT／DAYS 的 `SQRT(n)`＝`SQRT(RATIO(n, 1:同單位))`；AMOUNT 的 `SQRT(a)`＝`MUL(1000, SQRT(RATIO(a, 1000000:AMOUNT)))`（小數三位）。
 
@@ -1285,7 +1285,8 @@ CORR_SEED_MAX、CORR_SEED_MEAN、CORR_SEED_MIN：參數同上
 - 向前填的欄（財報、月營收）的公布日＝值變日 `EV_CHANGE(欄)`。照「期」算的視窗用 `RWIN_…`（第 4.6 節），不用天數猜。
 - 事件欄（`dps`）加總用 `FN_DY` 或 `WSUM`；向前填的欄拿去加總 N 天會把同一筆算很多次。
 - 市場層欄每檔同值，公式寫明欄名才用。
-- `eps` 是近四季平均的單季每股盈餘，所以 `FN_EP(eps, close)`＝近四季本益比的倒數。
+- `eps` 是近四季平均的單季每股盈餘，所以 `FN_EP(eps, raw.close)`＝近四季本益比的倒數。
+- 算漲跌、均線、離高點多遠用還原價 `close`；比幾元、跟每股盈餘或每股淨值比、跟別檔比股價高低用當天的原始收盤 `raw.close`。還原價會照之後的除權息、分割、併股往回調，不是當天看到的價位。
 
 ### 7.4 衍生資料：由資料欄相除得到的財報比值
 
@@ -1293,9 +1294,9 @@ CORR_SEED_MAX、CORR_SEED_MEAN、CORR_SEED_MIN：參數同上
 
 | 簽名 | 參數 | 單位 | 無效與暖機 | 白話 | 例子 |
 |---|---|---|---|---|---|
-| `FN_EP(a, b)` | — | (PRICE, PRICE) → RATIO | b ≤ 0 → 無效；a 要是每股值 | 盈餘殖利率，本益比的倒數：4 × 每股盈餘 ÷ 價（季換年） | `FN_EP(eps, close)` |
-| `FN_BP(a, b)` | — | (PRICE, PRICE) → RATIO | a ≤ 0 或 b ≤ 0 → 無效；a 要是每股值 | 股價淨值比的倒數：每股淨值 ÷ 價 | `FN_BP(FN_PS(equity, shares), close)` |
-| `FN_PS(a, b)` | — | (AMOUNT, QTY) → PRICE | b ≤ 0 → 無效 | 每股值：總額 ÷ 股數 | `FN_BP(FN_PS(equity, shares), close)` |
+| `FN_EP(a, b)` | — | (PRICE, PRICE) → RATIO | b ≤ 0 → 無效；a 要是每股值 | 盈餘殖利率，本益比的倒數：4 × 每股盈餘 ÷ 價（季換年） | `FN_EP(eps, raw.close)` |
+| `FN_BP(a, b)` | — | (PRICE, PRICE) → RATIO | a ≤ 0 或 b ≤ 0 → 無效；a 要是每股值 | 股價淨值比的倒數：每股淨值 ÷ 價 | `FN_BP(FN_PS(equity, shares), raw.close)` |
+| `FN_PS(a, b)` | — | (AMOUNT, QTY) → PRICE | b ≤ 0 → 無效 | 每股值：總額 ÷ 股數 | `FN_BP(FN_PS(equity, shares), raw.close)` |
 | `FN_ROE(a, b)` | — | (X, X) 同單位 → RATIO（淨利、權益是 AMOUNT） | b ≤ 0 → 無效 | 股東權益報酬率：4 × 淨利 ÷ 權益（季換年） | `FN_ROE(net_income, equity)` |
 | `FN_ACCRUAL(N, a, b)` | N 1..252 | (X, X) 同單位 → RATIO | b ≤ 0 → 無效；暖機 N | 應計比率：a＝應計、b＝資產，4 × a ÷ 今天與 N 日前資產的平均；N 是交易日，季、月資料照期寫（見例子，第 4.6 節） | `NEG(MULDIV(8, SUB(net_income, fund.cfo), ADD(assets, RWIN_LAG(4, assets))))` |
 
@@ -2240,7 +2241,7 @@ plan 回 `effective.portfolio.group_by.stats`：`cap`、選股範圍內每天的
 **R15　價值、品質、動能三個因子等權排名**
 
 ```json
-{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
+{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, raw.close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
 ```
 
 ### 15.3 熱度與籌碼（H）

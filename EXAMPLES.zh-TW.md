@@ -14,7 +14,7 @@
 **S01　這三個想法一起回測，各自出結果**
 
 ```json
-{"formulas": ["RET_SKIP(252, 21, close)", "NEG(RVOL(60, close))", "FN_EP(eps, close)"]}
+{"formulas": ["RET_SKIP(252, 21, close)", "NEG(RVOL(60, close))", "FN_EP(eps, raw.close)"]}
 ```
 
 ## 選股範圍
@@ -118,13 +118,13 @@
 **U23　近5日均線向上、成交量大於1,000張、近兩季毛利率連增、本益比小於20（每一條取名字）**
 
 ```json
-{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "liquid": "volume / 1000 > $vol_lots", "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))", "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"}, "universe": "$ma_up && $liquid && $gm_up && $pe_ok"}
+{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "liquid": "volume / 1000 > $vol_lots", "gm_up": "RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))", "pe_ok": "FN_EP(eps, raw.close) > 1 / $pe_max"}, "universe": "$ma_up && $liquid && $gm_up && $pe_ok"}
 ```
 
 **U24　這四條裡至少三條成立就選：近5日均線向上、站上季線、成交量大於1,000張、本益比小於20**
 
 ```json
-{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "above_ma60": "close > ROLL_MEAN(60, close)", "liquid": "volume / 1000 > $vol_lots", "pe_ok": "FN_EP(eps, close) > 1 / $pe_max"}, "universe": "($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) + ($pe_ok ? 1 : 0) >= 3"}
+{"formulas": ["RET(20, close)"], "params": {"vol_lots": 1000, "pe_max": 20}, "conditions": {"ma_up": "ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))", "above_ma60": "close > ROLL_MEAN(60, close)", "liquid": "volume / 1000 > $vol_lots", "pe_ok": "FN_EP(eps, raw.close) > 1 / $pe_max"}, "universe": "($ma_up ? 1 : 0) + ($above_ma60 ? 1 : 0) + ($liquid ? 1 : 0) + ($pe_ok ? 1 : 0) >= 3"}
 ```
 
 **U51　收盤的 Z 分數剛向上突破 1.5 倍標準差那天才選**
@@ -234,7 +234,7 @@
 **R15　價值、品質、動能三個因子等權排名（本益比倒數、ROE、12 個月動能）**
 
 ```json
-{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
+{"formulas": ["ADD(ADD(CS_PCT(FN_EP(eps, raw.close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))"]}
 ```
 
 **R17　自己組 14 日 RSI，越低越前**
@@ -258,7 +258,7 @@
 **R21　低本益比，但只在同產業裡比（產業內本益比倒數百分位）**
 
 ```json
-{"formulas": ["CS_REL_PARENT(1, FN_EP(eps, close))"]}
+{"formulas": ["CS_REL_PARENT(1, FN_EP(eps, raw.close))"]}
 ```
 
 **R22　股價對 4 年均線的偏離，看它一年來的變化**
@@ -698,7 +698,7 @@
 **W09　每個產業裡股價最低的那一檔**
 
 ```json
-{"formulas": ["MASK(close <= GMIN(1, close), NEG(close))"]}
+{"formulas": ["MASK(raw.close <= GMIN(1, raw.close), NEG(raw.close))"]}
 ```
 
 **W10　市值排名天天大幅變動的（市值百分位 60 日標準差最大）**
@@ -722,7 +722,7 @@
 **W13　股價在同產業裡排名跟市值在同產業裡排名差最多的（價格偏離規模）**
 
 ```json
-{"formulas": ["ABS(SUB(CS_PEER_RANK(1, close), CS_PEER_RANK(1, fund.mktcap)))"]}
+{"formulas": ["ABS(SUB(CS_PEER_RANK(1, raw.close), CS_PEER_RANK(1, fund.mktcap)))"]}
 ```
 
 **W14　用「月營收年增」的相關性分群，群內比股價 20 日漲幅，只看跟群平均漲幅落差最大的**
@@ -752,7 +752,7 @@
 **W18　股價高於同產業中位數的股票裡，20 日漲幅比產業中位數高最多的**
 
 ```json
-{"formulas": ["MASK(close > GQUANT(50, 1, close), RET(20, close) - GQUANT(50, 1, RET(20, close)))"]}
+{"formulas": ["MASK(raw.close > GQUANT(50, 1, raw.close), RET(20, close) - GQUANT(50, 1, RET(20, close)))"]}
 ```
 
 **W19　突破 60 日新高當作進場，收盤價比進場以來平均收盤價高出最多的**

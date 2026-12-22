@@ -36,7 +36,7 @@ x in {v, ...}   BOOL, one node  (x invalid -> invalid)
 
 Precedence low to high: `?:` < `||` < `&&` < `== !=` < `> < >= <= in` < `+ -` < `* / %` < unary `- !`. Left-associative. Parentheses group. `&&` `||` three-valued: false && unknown = false, true || unknown = true, otherwise an unknown side gives unknown; `!unknown` = unknown; unknown counts as not met where the condition is used. Two booleans are not multiplied: `(a > b) * (c > d)` does not compile (write `a && b`). Text saved by an older version (universe, portfolio formulas) with `MUL(bool, bool)` (old print of `&&`) is read back as and.
 
-Constants: `0.5:RATIO`, `20:DAYS`, `1:COUNT`, `0:PRICE`. A number without a unit takes the other side's unit (`close > 100`, `close / LAG(20, close) > 1.1`, `CLIP(close, 10, 100)`, `close + LAG(1, 5)`); as a bare multiplier or divisor it is RATIO. Scientific notation works (`5e9`). Large constants: 7 significant digits x 10^0..12.
+Constants: `0.5:RATIO`, `20:DAYS`, `1:COUNT`, `0:PRICE`. A number without a unit takes the other side's unit (`raw.close > 100`, `close / LAG(20, close) > 1.1`, `CLIP(raw.close, 10, 100)`, `close + LAG(1, 5)`); as a bare multiplier or divisor it is RATIO. Scientific notation works (`5e9`). Large constants: 7 significant digits x 10^0..12.
 
 Label columns, one classification each (unit CODE): `industry`, `market`, `common`, `symbol`: only `==`, `!=`, `in {...}`, or a group key. Values are the market's own codes: TW `market in {TW, TWO}` (listed, OTC), `symbol in {"2330", "2317"}`, `industry in {24, 28}`; US `market in {XNAS, XNYS}` (XNAS Nasdaq, XNYS NYSE, XASE NYSE American, ARCX NYSE Arca, BATS Cboe BZX), `symbol in {"AAPL", "MSFT"}`; `industry` = that market's industry codes (`backtest help="universe"`). Accepted in conditions and in score formulas (there it becomes a BOOL column, part of the library identity). As a group key `industry` = level 1 everywhere (`GSUM(industry, x)` = `GSUM(1, x)`, one tree); `market` / `common` / `symbol` are group keys by name too (`GSUM(market, x)`, `GTOP(3, market, x)`; in a score formula a CODE column, part of the library identity). Where the market's data has the column: `sector`, `subindustry`, `sectype`, `hq_country`, written like `industry` (`sector == code`, `in {...}`, group key `GTOP(3, sector, x)`; which ones and their codes: `backtest help="universe"`); a market without that data answers that it has no such classification (TW and US: none of the four yet). `country` = level 3, no data yet.
 
@@ -69,7 +69,7 @@ Two top-level keys of the `backtest` request, beside `universe` / `formulas` / `
  "conditions":{"ma_up":"ROLL_MEAN(5, close) > LAG(1, ROLL_MEAN(5, close))",
                "liquid":"volume / 1000 > $vol_lots",
                "gm_up":"RATIO(fund.gross, revenue) > RWIN_LAG(1, RATIO(fund.gross, revenue)) && RWIN_LAG(1, RATIO(fund.gross, revenue)) > RWIN_LAG(2, RATIO(fund.gross, revenue))",
-               "pe_ok":"FN_EP(eps, close) > 1 / $pe_max"},
+               "pe_ok":"FN_EP(eps, raw.close) > 1 / $pe_max"},
  "universe":"$ma_up && $liquid && $gm_up && $pe_ok",
  "formulas":["RET(20, close)"],
  "portfolio":{"exit_when":"pos.ret >= $take"}}
@@ -196,7 +196,7 @@ PARENT_ID(L) d L1..4 ->CODE, group key only; PARENT_ID(1) = `industry` as a key
 GSUM_ALL(L,x) a  GCOUNT_ALL(L,x) a   members = every stock with x valid, stock pool NOT applied; written to every cell of the group; L=0 same value for every stock
 CS_PEER_RANK(L,x) r L1..4 ->RATIO   CS_PEER_Z(L,x) a   CS_REL_PARENT(L,x) r  x - group mean   XL_PARENT(L,x) a  group mean
 
-Group idioms: above the industry median `close > GQUANT(50, industry, close)`; minus the group median `x - GQUANT(50, k, x)`; percentile in group `RATIO(GRANK(k, x), ADD(SUB(GCOUNT(k, x), 1:COUNT), SUB(GCOUNT(k, x), 1:COUNT)))`; mean in group `GMEAN(k, x)`; cap-weighted mean in group `GWMEAN(k, fund.mktcap, x)`; z-score in group `GZ(k, x)`; size-neutral in industry `GRESID(industry, x, LOG(fund.mktcap))`. Keys: `industry`, `CS_QCUT(5, ROLL_MEAN(20, volume))`, `close > open`, `MONTH()`, `0:COUNT` (one group), `CORR_GROUP(...)`. Do not rank by the percentile inside a group (every group's best ties at 1); rank by `x - group mean`; if you must (e.g. `CS_PEER_RANK(industry, x)`), add `portfolio.tie_by` = the ranked value.
+Group idioms: above the industry median `raw.close > GQUANT(50, industry, raw.close)`; minus the group median `x - GQUANT(50, k, x)`; percentile in group `RATIO(GRANK(k, x), ADD(SUB(GCOUNT(k, x), 1:COUNT), SUB(GCOUNT(k, x), 1:COUNT)))`; mean in group `GMEAN(k, x)`; cap-weighted mean in group `GWMEAN(k, fund.mktcap, x)`; z-score in group `GZ(k, x)`; size-neutral in industry `GRESID(industry, x, LOG(fund.mktcap))`. Keys: `industry`, `CS_QCUT(5, ROLL_MEAN(20, volume))`, `close > open`, `MONTH()`, `0:COUNT` (one group), `CORR_GROUP(...)`. Do not rank by the percentile inside a group (every group's best ties at 1); rank by `x - group mean`; if you must (e.g. `CS_PEER_RANK(industry, x)`), add `portfolio.tie_by` = the ranked value.
 
 Events:
 
@@ -385,7 +385,7 @@ margin                  next trading day's row; carried
 dps                     event column: valid only on the trading day after ex-dividend
 raw.*                   that day's close, same row as close
 
-`close open high low` are adjusted prices. Publication day of a carried column = `EV_CHANGE(col)`; windows by period = `RWIN_...`. `eps` = average single-quarter EPS over the last four quarters.
+`close open high low` are adjusted prices: use them for returns, averages, distance from a high. For an amount per share, P/E, P/B, or which stock is priced higher use `raw.close` (the day's exchange close). Publication day of a carried column = `EV_CHANGE(col)`; windows by period = `RWIN_...`. `eps` = average single-quarter EPS over the last four quarters.
 
 Derived data (5 financial ratios from data columns; written as calls, names and results unchanged; noun list level `data`). `=` gives the bit-identical atom form:
 
@@ -648,16 +648,16 @@ CORR window above 252
 
 動能（跳過最近一個月）          RET_SKIP(252, 21, close)
 低波動                          NEG(RVOL(60, close))
-低本益比                        FN_EP(eps, close)
-低股價淨值比                    FN_BP(FN_PS(equity, shares), close)
+低本益比                        FN_EP(eps, raw.close)
+低股價淨值比                    FN_BP(FN_PS(equity, shares), raw.close)
 高殖利率                        FN_DY(250, dps, raw.close)
 高 ROE                          FN_ROE(net_income, equity)
 營收成長（台股）                RWIN_PCT(12, revenue_m)        (by period)
 股價創新高                      DIST_HIGH(250, close)
 比大盤強                        SUB(RET(60, close), RET(60, mkt.idx_tr))   (mkt.idx_tr: TW idx.taiex_tr, US idx.spx_tr)
 贏過全市場平均                  RET(20, close) - MKT_MEAN(RET(20, close))
-兩個條件一起看                  CS_PCT(FN_EP(eps, close)) + (1 - CS_PCT(RVOL(60, close)))
-三因子等權                      ADD(ADD(CS_PCT(FN_EP(eps, close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))
+兩個條件一起看                  CS_PCT(FN_EP(eps, raw.close)) + (1 - CS_PCT(RVOL(60, close)))
+三因子等權                      ADD(ADD(CS_PCT(FN_EP(eps, raw.close)), CS_PCT(FN_ROE(net_income, equity))), CS_PCT(RET_SKIP(252, 21, close)))
 產業內比                        CS_REL_PARENT(1, RET(20, close))
 市值分組內比                    GDEMEAN(CS_QCUT(5, fund.mktcap), RET(20, close))
 爆量才給分                      MASK(VOL_RATIO(20, volume) >= 3, RET(1, close))
@@ -673,7 +673,7 @@ CORR window above 252
 最近跟這幾檔一起熱起來          CORR_SEED({"2330", "2382", "3231"}, 40, 5, DIFF(1, LOG(volume)))
 比表現相近的股票強              GDEMEAN(CORR_GROUP(RATIO(close, LAG(1, close))), RET(20, close))
 收盤價個位數是 8                MASK(FLOOR(raw.close % 10) == 8, RET(20, close))
-每個產業裡股價最低的那一檔          MASK(close <= GMIN(1, close), NEG(close))
+每個產業裡股價最低的那一檔          MASK(raw.close <= GMIN(1, raw.close), NEG(raw.close))
 距上次月營收創新高越近越好（台股）  NEG(SINCE(EV_CHANGE(revenue_m) && revenue_m >= RWIN_MAX(12, revenue_m)))
 上個月漲最多                    PREV_MONTH_RET(close)
 跟台積電日報酬相關性高          CORR(250, RET(1, close), BASKET_MEAN(symbol == "2330", RET(1, close)))
